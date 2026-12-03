@@ -248,6 +248,8 @@ kimi-webbridge-pro/
 - `operations.md`：安装、状态检查和 daemon 故障恢复
 - `how-it-works.md`：面向人类维护者的原理说明，内容较长，不推荐 Agent 日常加载
 
+网页终端为实验性功能，尚未经过长时间稳定性测试，不保证稳定。使用 [terminal.py](skill/scripts/terminal.py) 读屏、核对输入回显、等待提交后的输出。ttyd 和 EVE HTML5 画布各自的调用方式见[终端操作说明](skill/references/terminal.md)。
+
 ## 验证
 
 通用检查包括 frontmatter、相对链接和脚本语法。若本机安装了 Codex 的
