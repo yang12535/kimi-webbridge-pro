@@ -18,7 +18,7 @@ class ArtifactTests(unittest.TestCase):
                 result = subprocess.run(HELPER + ["receive", target, "--"] + HELPER +
                                         ["send-base64", source], capture_output=True, check=True)
                 self.assertEqual(target.read_bytes(), source.read_bytes())
-                self.assertEqual(Path(os.fsdecode(result.stdout).strip()), target)
+                self.assertTrue(target.samefile(os.fsdecode(result.stdout).strip()))
             for mode in ("send", "send-base64"):
                 result = subprocess.run(HELPER + [mode, source], input=b"", capture_output=True)
                 self.assertIn(b"receive", result.stdout + result.stderr)

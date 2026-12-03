@@ -3487,7 +3487,7 @@ exit 99
         result = self.run_pwsh_cli("-File", str(SCRIPTS / "screenshot.ps1"), "-DaemonUrl", self.daemon_url,
                                    "-Session", "isolated-shot", "-Format", "jpeg",
                                    "-Quality", "61", "-OutputPath", str(path))
-        self.assertEqual(Path(result.stdout.strip()), path.resolve())
+        self.assertTrue(path.samefile(result.stdout.strip()))
         self.assertEqual(path.read_bytes(), b"image")
 
     def test_isolated_selector_requires_original_file(self):
