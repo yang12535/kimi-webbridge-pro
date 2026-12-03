@@ -45,7 +45,7 @@ Kimi WebBridge Pro 是一个独立的 Agent skill，通过本机 Kimi WebBridge 
 | Bash 调用 helper | 无 `jq` 依赖，支持从 UTF-8 文件或 stdin 读取中文和复杂参数 |
 | Snapshot 控制 | 支持自动策略、精简 UI 摘要，或把完整快照写入临时文件 |
 | Doctor 自检 | 检查 daemon binary、status、端口、PID 文件和扩展连接，可短轮询等待连接，并输出 JSON reason |
-| 跨平台截图 | Python helper 兼容 daemon 路径响应和旧版 base64 响应 |
+| 跨平台截图 | 支持共享路径、内联 base64 和跨文件系统整页重拍。原始截图、元素裁剪和 PDF 可用[文件接收工具](skill/references/protocol.md#transferring-an-existing-file)传输 |
 | 智能等待 | 按 URL、标题或可访问性文本轮询，不重复原始点击 |
 | 标签页所有权 | 区分用户原有标签页和任务新建标签页，避免误关页面 |
 | 弹窗诊断 | 页面无变化时依次检查 SPA、后台标签页和浏览器弹窗拦截 |

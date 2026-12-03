@@ -56,6 +56,8 @@ class MockDaemonHandler(BaseHTTPRequestHandler):
                 self.end_headers()
                 self.wfile.write(encoded)
                 return
+            elif session == "isolated-shot":
+                body = {"ok": True, "data": {"path": self.server.screenshot_path + ".remote"}}
             elif session == "base64-shot":
                 body = {
                     "ok": True,
@@ -65,6 +67,12 @@ class MockDaemonHandler(BaseHTTPRequestHandler):
                 }
             else:
                 body = {"ok": True, "data": {"path": self.server.screenshot_path}}
+        elif action == "cdp" and session == "isolated-shot":
+            expected = {"method": "Page.captureScreenshot", "params": {"format": "jpeg", "quality": 61}}
+            if payload["args"] == expected:
+                body = {"ok": True, "data": {"data": "aW1hZ2U="}}
+            else:
+                body = {"ok": False, "error": "unexpected CDP params"}
         elif action == "fail-http":
             body = {"ok": False, "error": "daemon says no"}
             encoded = json.dumps(body, ensure_ascii=False).encode("utf-8")
@@ -3453,6 +3461,40 @@ exit 99
         response = json.loads(result.stdout)
         self.assertFalse(response["matched"])
         self.assertLess(elapsed, 1.0)
+
+    def test_inline_binary_is_omitted_from_generic_wrappers(self):
+        result = self.run_bash_cli(SCRIPTS / "invoke.sh", "-a", "screenshot", "-s",
+                                   "base64-shot", "-d", self.daemon_url)
+        self.assertIn("send-base64", result.stdout)
+        self.assertNotIn("ZmFr", result.stdout)
+
+    def test_inline_binary_is_omitted_from_powershell(self):
+        result = self.run_pwsh_cli("-File", str(SCRIPTS / "invoke.ps1"), "-Action", "screenshot",
+                                   "-Session", "base64-shot", "-DaemonUrl", self.daemon_url)
+        self.assertIn("send-base64", result.stdout)
+        self.assertNotIn("ZmFr", result.stdout)
+
+    def test_screenshot_py_isolated_jpeg(self):
+        path = Path(self.tempdir.name) / "fallback.jpg"
+        result = self.run_python_cli(SCRIPTS / "screenshot.py", "--daemon-url", self.daemon_url,
+                                     "--session", "isolated-shot", "--format", "jpeg",
+                                     "--quality", "61", "--output", str(path))
+        self.assertEqual(Path(result.stdout.strip()), path.resolve())
+        self.assertEqual(path.read_bytes(), b"image")
+
+    def test_screenshot_ps1_isolated_jpeg(self):
+        path = Path(self.tempdir.name) / "fallback-ps.jpg"
+        result = self.run_pwsh_cli("-File", str(SCRIPTS / "screenshot.ps1"), "-DaemonUrl", self.daemon_url,
+                                   "-Session", "isolated-shot", "-Format", "jpeg",
+                                   "-Quality", "61", "-OutputPath", str(path))
+        self.assertEqual(Path(result.stdout.strip()), path.resolve())
+        self.assertEqual(path.read_bytes(), b"image")
+
+    def test_isolated_selector_requires_original_file(self):
+        result = self.run_python_cli(SCRIPTS / "screenshot.py", "--daemon-url", self.daemon_url,
+                                     "--session", "isolated-shot", "--selector", "@e1", expected=1)
+        self.assertIn("send-base64", result.stderr)
+        self.assertEqual(result.stdout, "")
 
     def test_screenshot_py_accepts_path_response(self):
         result = self.run_python_cli(

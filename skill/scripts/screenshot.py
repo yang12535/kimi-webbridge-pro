@@ -61,16 +61,44 @@ def main():
             timeout=args.timeout,
         )
     except RuntimeError as error:
-        raise SystemExit(str(error)) from error
+        raise SystemExit(str(error)[:240]) from error
 
     data = response.get("data") or {}
     source = Path(data["path"]).expanduser() if data.get("path") else None
-    if source and not source.exists():
-        raise SystemExit(f"Screenshot path does not exist: {source}")
+    encoded = data.get("data")
+    if source and not source.is_file():
+        if not encoded:
+            if args.selector:
+                raise SystemExit(
+                    f"Element capture saved on daemon host: {source}. "
+                    "Use artifact.py receive with send-base64 there to preserve the crop."
+                )
+            # Capture the same session again when the daemon filesystem is isolated.
+            try:
+                reply = post_command(
+                    action="cdp",
+                    args={"method": "Page.captureScreenshot", "params": action_args},
+                    session=args.session,
+                    daemon_url=args.daemon_url,
+                    timeout=args.timeout,
+                )
+            except RuntimeError as error:
+                raise SystemExit(f"Inline capture failed: {str(error)[:240]}. "
+                                 f"Use artifact.py receive with send-base64 for {source}.") from error
+            encoded = (reply.get("data") or {}).get("data")
+        source = None
 
     if source and args.output is None:
         print(source.resolve())
         return
+
+    if not source:
+        if not isinstance(encoded, str) or not encoded:
+            raise SystemExit("WebBridge returned neither a screenshot path nor image data.")
+        try:
+            image = base64.b64decode(encoded, validate=True)
+        except ValueError as error:
+            raise SystemExit("WebBridge returned invalid base64 image data.") from error
 
     output = args.output or default_output_path(args.format)
     output = output.expanduser().resolve()
@@ -78,10 +106,8 @@ def main():
 
     if source:
         shutil.copyfile(source, output)
-    elif data.get("data"):
-        output.write_bytes(base64.b64decode(data["data"], validate=True))
     else:
-        raise SystemExit("WebBridge returned neither a screenshot path nor image data.")
+        output.write_bytes(image)
     print(output)
 
 

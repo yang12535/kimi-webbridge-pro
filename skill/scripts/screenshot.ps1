@@ -87,24 +87,47 @@ try {
         -TimeoutSec $TimeoutSec
 }
 catch {
-    throw (Get-WebBridgeErrorMessage $_ "Kimi WebBridge screenshot request failed:")
+    $message = Get-WebBridgeErrorMessage $_ "Kimi WebBridge screenshot request failed:"
+    throw $message.Substring(0, [Math]::Min($message.Length, 240))
 }
 
 if ($null -ne $response.ok -and -not $response.ok) {
-    $message = if ($response.error) { $response.error } else { "Kimi WebBridge screenshot failed." }
-    throw $message
+    [string] $message = if ($response.error) { $response.error } else { "Kimi WebBridge screenshot failed." }
+    throw $message.Substring(0, [Math]::Min($message.Length, 240))
 }
 
 # New daemons save screenshots locally; older ones return base64 image data.
 if ($response.data.path) {
-    $sourcePath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath(
-        [string] $response.data.path
-    )
-    if (-not (Test-Path -LiteralPath $sourcePath)) {
-        throw "Kimi WebBridge returned a screenshot path that does not exist: $sourcePath"
+    $daemonPath = [string] $response.data.path
+    try {
+        $sourcePath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath(
+            $daemonPath
+        )
+    } catch { $sourcePath = $null }
+    if (-not $sourcePath -or -not (Test-Path -LiteralPath $sourcePath -PathType Leaf)) {
+        if (-not $response.data.data) {
+            if ($Selector) {
+                throw "Element capture saved on daemon host: $daemonPath. Use artifact.py receive with send-base64 there to preserve the crop."
+            }
+            $body.action = "cdp"
+            $body.args = @{ method = "Page.captureScreenshot"; params = $actionArgs }
+            try {
+                $response = Invoke-RestMethod -Method Post -Uri "$DaemonUrl/command" `
+                    -ContentType "application/json; charset=utf-8" `
+                    -Body ([System.Text.Encoding]::UTF8.GetBytes(($body | ConvertTo-Json -Depth 20 -Compress))) `
+                    -TimeoutSec $TimeoutSec
+            }
+            catch {
+                throw "Inline capture failed. Use artifact.py receive with send-base64 for $daemonPath."
+            }
+            if ($response.ok -eq $false -or -not $response.data.data) {
+                throw "Inline capture unavailable. Use artifact.py receive with send-base64 for $daemonPath."
+            }
+        }
+        $sourcePath = $null
     }
 
-    if (-not $OutputPath) {
+    if ($sourcePath -and -not $OutputPath) {
         $sourcePath
         return
     }

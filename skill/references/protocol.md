@@ -107,6 +107,18 @@ py -3 scripts\screenshot.py --session demo
 python3 scripts/screenshot.py --session demo
 ```
 
+An inaccessible daemon path triggers a second viewport capture in the same session. Use a dedicated session for this tab. For a changing page or a selector capture, transfer the original daemon file to preserve the exact frame or crop. Choose a persistent workspace destination when temporary files expire.
+
+### Transferring an existing file
+
+Run the receiver where the output should live. The sender needs Python 3 and read access to the named file. For example, from the skill directory, with the helper installed on the daemon host:
+
+```bash
+python3 scripts/artifact.py receive ./capture.png -- ssh -T HOST python3 /opt/skill/scripts/artifact.py send-base64 /tmp/capture.png
+```
+
+For a container use `docker exec -i CONTAINER` in place of `ssh -T HOST`. The same command works for PDFs and other binary files. Use shell quoting appropriate to the remote shell when a remote path contains spaces. The receiver checks the sender exit status and SHA-256 trailer before replacing the destination. The plain `send FILE` mode prints instructions only. Full `send-base64 FILE` output requires the receiver handshake over stdin. Keep that stream inside the receiver. Large screenshot, PDF and CDP responses from the generic invoke wrappers print a hint by default. Use Bash `--output PATH` or PowerShell `-OutputPath PATH` for the JSON response.
+
 Wait for an expected URL, title, or visible accessibility text:
 
 ```powershell

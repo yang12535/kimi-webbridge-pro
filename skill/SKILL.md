@@ -31,6 +31,7 @@ Project source and issue tracker: https://github.com/yang12535/kimi-webbridge-pr
 - Need a side tab for a lookup or analysis? Give it a different session so it cannot displace the original tab's session selection.
 - Need an isolated tab you can close later? Use `navigate` with `newTab:true`.
 - **Experimental, without long-running stability testing or a stability guarantee.** Using a ttyd/xterm.js terminal or an EVE HTML5 console? Bind its own session and use [terminal.py](scripts/terminal.py). Start with `read --session SESSION --url EXACT_URL`. See [terminal controls](references/terminal.md) for echo-checked input, output matching, and the canvas workflow.
+- For screenshots, use `screenshot.py --output PATH`. To move an existing screenshot, PDF or other file between filesystems, use [the base64 receiver](references/protocol.md#transferring-an-existing-file). Only the output path belongs in the transcript.
 - Page size is unknown? Start with `snapshot.py --auto`.
 - Need controls only? Use `snapshot.py --mode compact`.
 - Need article text, long static content, or Chinese text extraction? Use `snapshot.py --mode file` and read only the relevant file sections.
