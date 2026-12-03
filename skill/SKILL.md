@@ -30,7 +30,7 @@ Project source and issue tracker: https://github.com/yang12535/kimi-webbridge-pr
 - User says only "current tab" and gives no URL or hostname? Do not guess with a broad wildcard; ask for the URL/domain or use a dedicated current-tab API when the host agent provides one.
 - Need a side tab for a lookup or analysis? Give it a different session so it cannot displace the original tab's session selection.
 - Need an isolated tab you can close later? Use `navigate` with `newTab:true`.
-- Using a ttyd/xterm.js terminal or an EVE HTML5 console? Bind its own session and use [terminal.py](scripts/terminal.py). Start with `read --session SESSION --url EXACT_URL`. See [terminal controls](references/terminal.md) for echo-checked input, output matching, and the canvas workflow.
+- **Experimental, without long-running stability testing or a stability guarantee.** Using a ttyd/xterm.js terminal or an EVE HTML5 console? Bind its own session and use [terminal.py](scripts/terminal.py). Start with `read --session SESSION --url EXACT_URL`. See [terminal controls](references/terminal.md) for echo-checked input, output matching, and the canvas workflow.
 - Page size is unknown? Start with `snapshot.py --auto`.
 - Need controls only? Use `snapshot.py --mode compact`.
 - Need article text, long static content, or Chinese text extraction? Use `snapshot.py --mode file` and read only the relevant file sections.

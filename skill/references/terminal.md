@@ -1,5 +1,6 @@
 # Web terminals
 
+Experimental feature. Long-running stability has not been tested or guaranteed. Real EVE/Guacamole coverage is still pending.
 After attaching the console to its own WebBridge session, use its exact URL from `list_tabs`, including path and fragment. Treat console URLs as private. Start by reading the selected terminal.
 
 ```bash
