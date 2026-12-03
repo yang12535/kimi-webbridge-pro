@@ -220,8 +220,22 @@ http_code="$(curl "${curl_args[@]}" --output "$response_file" --write-out '%{htt
 curl_status=$?
 set -e
 
+# Keep binary-capable responses (including partial/error bodies) out of chat.
+omit_binary=false
+case "$action" in
+  screenshot|save_as_pdf|cdp)
+    if (( $(wc -c < "$response_file") > 4096 )) ||
+       LC_ALL=C grep -Eq '"data"[[:space:]]*:[[:space:]]*"[A-Za-z0-9+/=]+"' "$response_file"; then
+      omit_binary=true
+    fi
+    ;;
+esac
+binary_hint="Response omitted to protect model context. Use screenshot.py for captures or --output PATH for raw JSON. To transfer a file, use artifact.py receive with send-base64."
+
 if ((curl_status != 0)); then
-  if [[ -s "$response_file" ]]; then
+  if [[ "$omit_binary" == true ]]; then
+    echo "$binary_hint" >&2
+  elif [[ -s "$response_file" ]]; then
     cat "$response_file" >&2
     printf '\n' >&2
   fi
@@ -248,6 +262,8 @@ if [[ -n "$output_path" ]]; then
   mkdir -p -- "$(dirname -- "$output_path")"
   mv -- "$response_file" "$output_path"
   printf '%s\n' "$output_path"
+elif [[ "$omit_binary" == true ]]; then
+  echo "$binary_hint"
 else
   cat "$response_file"
   printf '\n'
@@ -257,7 +273,7 @@ if ((http_code < 200 || http_code >= 300)); then
   if [[ -n "$output_path" ]]; then
     echo "WebBridge returned HTTP ${http_code}; the response body was saved to $output_path." >&2
   else
-    echo "WebBridge returned HTTP ${http_code}; the response body above was preserved." >&2
+    echo "WebBridge returned HTTP ${http_code}; see the response above." >&2
   fi
   exit 22
 fi

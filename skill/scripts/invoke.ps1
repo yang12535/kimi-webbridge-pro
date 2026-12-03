@@ -19,6 +19,8 @@ param(
 
     [string] $ArgsFile,
 
+    [string] $OutputPath,
+
     [string] $Session,
 
     [string] $DaemonUrl = "http://127.0.0.1:10086",
@@ -140,6 +142,8 @@ function Get-WebBridgeErrorMessage {
     return "$Fallback $($ErrorRecord.Exception.Message)"
 }
 
+$binaryAction = $Action -in @("screenshot", "save_as_pdf", "cdp")
+$hint = "Response omitted to protect model context. Use screenshot.py for captures or -OutputPath for JSON. Transfer files with artifact.py receive and send-base64."
 try {
     $response = Invoke-RestMethod `
         -Method Post `
@@ -149,12 +153,27 @@ try {
         -TimeoutSec $TimeoutSec
 }
 catch {
-    throw (Get-WebBridgeErrorMessage $_ "Kimi WebBridge command request failed:")
+    $message = Get-WebBridgeErrorMessage $_ "Kimi WebBridge command request failed:"
+    if ($binaryAction -and $message.Length -gt 4096) { throw $hint }
+    throw $message
 }
 
 if ($null -ne $response.ok -and -not $response.ok) {
     $message = if ($response.error) { $response.error } else { "Kimi WebBridge command failed." }
+    if ($binaryAction -and $message.Length -gt 4096) { throw $hint }
     throw $message
 }
 
-$response | ConvertTo-Json -Depth 50 -Compress
+$result = $response | ConvertTo-Json -Depth 50 -Compress
+if ($OutputPath) {
+    $path = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputPath)
+    [System.IO.Directory]::CreateDirectory([System.IO.Path]::GetDirectoryName($path)) | Out-Null
+    [System.IO.File]::WriteAllText($path, $result)
+    $path
+}
+elseif ($binaryAction -and ($result.Length -gt 4096 -or $response.data.data -is [string])) {
+    $hint
+}
+else {
+    $result
+}
