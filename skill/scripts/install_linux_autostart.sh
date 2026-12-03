@@ -366,7 +366,7 @@ if [[ "$mode" == "uninstall" ]]; then
     [[ "$files_restored" == true && "$manager_reloaded" == true && "$state_restored" == true && "$backup_cleaned" == true && "$transition_source_safe" == true ]]
   }
 
-  # shellcheck disable=SC2317  # Invoked asynchronously by the signal trap.
+  # shellcheck disable=SC2317,SC2329  # Invoked asynchronously by the signal trap.
   interrupt_uninstall() {
     trap '' HUP INT TERM
     if rollback_uninstall >/dev/null 2>&1; then
