@@ -61,6 +61,13 @@ Kimi WebBridge Pro 是一个独立的 Agent skill，通过本机 Kimi WebBridge 
 - [Kimi WebBridge 中文官方说明与 daemon 安装](https://www.kimi.com/zh-cn/features/webbridge)
 - [Chrome Web Store：Kimi WebBridge 扩展](https://chromewebstore.google.com/detail/kimi/fldmhceldgbpfpkbgopacenieobmligc?pli=1)
 
+#### 关于其他方向的拓展推荐
+- [Kimi WebBridge firefox 社区重写版 拓展](https://addons.mozilla.org/zh-CN/firefox/addon/15640142a71c47e7a6a6)
+- [国内三方镜像站 crxsoso](https://www.crxsoso.com/webstore/detail/fldmhceldgbpfpkbgopacenieobmligc)
+- [官方crx离线包下载链接](https://kimi-web-img.kimi.ai/webbridge/latest/extension/kimi-webbridge-extension.zip)
+
+> 注：仅对其做推荐，不对来源负责。
+
 Windows 官方安装命令：
 
 ```powershell
