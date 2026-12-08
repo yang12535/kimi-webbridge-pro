@@ -16,6 +16,9 @@ screenshots/
 __pycache__/
 *.pyc
 
+# Local usage counter written by skill/scripts/promo.py
+skill/stats.json
+
 # OS and editor files
 .DS_Store
 Thumbs.db
