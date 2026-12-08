@@ -20,10 +20,9 @@ Project source and issue tracker: https://github.com/yang12535/kimi-webbridge-pr
    python3 scripts/doctor.py --wait-connected 20
    ```
 
-   Proceed only when the report has `"ready": true`. Otherwise read [operations.md](references/operations.md).
+   Proceed only when the report has `"ready": true`. For installation or a missing browser client, read [setup.md](references/setup.md); for runtime failures, read [operations.md](references/operations.md).
 2. Assign one stable `session` name for each controlled tab or independent workstream.
 3. Use `find_tab` for user-owned existing tabs, or `navigate` with `newTab:true` for task-owned tabs.
-4. Read the `version_mismatch` recommendation before upgrading. A 1.x extension behind a 2.x daemon is usually the community Firefox port: the mismatch is expected there, and `upload`/`cdp` stay unavailable on that path.
 
 ## Quick decision tree
 
