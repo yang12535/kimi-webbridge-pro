@@ -196,13 +196,13 @@ class DoctorTests(unittest.TestCase):
         self.assertTrue(any("kimi-webbridge upgrade" in item for item in recommendations))
         self.assertTrue(doctor.report_ready(report))
 
-    def test_firefox_port_mismatch_is_reported_as_expected(self):
+    def test_shared_origin_mismatch_offers_firefox_specific_advice(self):
         report = {
             "binary": {"exists": True},
             "status": {
                 "running": True,
                 "extension_connected": True,
-                "extension_id": doctor.FIREFOX_PORT_EXTENSION_ID,
+                "extension_id": doctor.SHARED_CHROME_ORIGIN_EXTENSION_ID,
                 "version": "v2.0.39",
                 "extension_version": "1.11.8",
                 "version_mismatch": {"daemon": "v2.0.39", "extension": "1.11.8"},
@@ -213,8 +213,34 @@ class DoctorTests(unittest.TestCase):
 
         recommendations = doctor.build_recommendations(report)
 
-        self.assertTrue(any("Firefox port" in item for item in recommendations))
-        self.assertFalse(any("kimi-webbridge upgrade" in item for item in recommendations))
+        mismatch = next(item for item in recommendations if "versions differ" in item)
+        self.assertIn("Confirm whether", mismatch)
+        self.assertIn("For the Firefox port", mismatch)
+        self.assertIn("do not downgrade", mismatch)
+        self.assertIn("kimi-webbridge upgrade", mismatch)
+        self.assertTrue(doctor.report_ready(report))
+
+    def test_official_chrome_with_shared_origin_keeps_alignment_advice(self):
+        report = {
+            "binary": {"exists": True},
+            "status": {
+                "running": True,
+                "extension_connected": True,
+                "extension_id": doctor.SHARED_CHROME_ORIGIN_EXTENSION_ID,
+                "version": "v2.0.39",
+                "extension_version": "1.11.8",
+                "version_mismatch": {"daemon": "v2.0.39", "extension": "1.11.8"},
+            },
+            "pid_file": {"exists": False},
+            "port_open": True,
+        }
+
+        recommendations = doctor.build_recommendations(report)
+
+        mismatch = next(item for item in recommendations if "versions differ" in item)
+        self.assertIn("Confirm whether", mismatch)
+        self.assertIn("For official Chrome", mismatch)
+        self.assertIn("kimi-webbridge upgrade", mismatch)
         self.assertTrue(doctor.report_ready(report))
 
     def test_matching_firefox_port_version_gets_no_mismatch_hint(self):
@@ -223,7 +249,7 @@ class DoctorTests(unittest.TestCase):
             "status": {
                 "running": True,
                 "extension_connected": True,
-                "extension_id": doctor.FIREFOX_PORT_EXTENSION_ID,
+                "extension_id": doctor.SHARED_CHROME_ORIGIN_EXTENSION_ID,
                 "version": "v1.11.8",
                 "extension_version": "1.11.8",
             },

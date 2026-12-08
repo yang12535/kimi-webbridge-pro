@@ -16,7 +16,7 @@ from webbridge_client import configure_utf8_output, post_command
 
 
 STORE_EXTENSION_ID = "fldmhceldgbpfpkbgopacenieobmligc"
-FIREFOX_PORT_EXTENSION_ID = "hinhmbbmelmmgiehkfmmkmfndadahmkk"
+SHARED_CHROME_ORIGIN_EXTENSION_ID = "hinhmbbmelmmgiehkfmmkmfndadahmkk"
 
 
 def default_binary_path():
@@ -82,13 +82,9 @@ def numeric_version(value):
     return tuple(int(part) for part in match.groups())
 
 
-def looks_like_firefox_port(status):
-    """Detect the community Firefox port, which reuses the official Chrome origin.
-
-    The port rewrites its WebSocket Origin to the official Chrome extension id, so the
-    daemon reports that id while the connected release is an older 1.x build.
-    """
-    if status.get("extension_id") != FIREFOX_PORT_EXTENSION_ID:
+def could_be_firefox_port(status):
+    """Return whether status matches the shared Chrome/Firefox-port version signature."""
+    if status.get("extension_id") != SHARED_CHROME_ORIGIN_EXTENSION_ID:
         return False
     extension_version = numeric_version(status.get("extension_version"))
     daemon_version = numeric_version(status.get("version") or status.get("daemon_version"))
@@ -353,12 +349,14 @@ def build_recommendations(report):
     extension_version = numeric_version(status.get("extension_version"))
     versions_differ = daemon_version and extension_version and daemon_version != extension_version
     if status.get("version_mismatch") or versions_differ:
-        if looks_like_firefox_port(status):
+        if could_be_firefox_port(status):
             recommendations.append(
-                "The connected client looks like the community Firefox port: it reuses the official Chrome "
-                "extension origin and speaks an older 1.x protocol. Treat version_mismatch as expected here, "
-                "do not downgrade the daemon only to silence it, and remember upload/cdp stay unavailable "
-                "on that path."
+                "The daemon and browser extension versions differ. Confirm whether this is an official Chrome "
+                "client or the community Firefox port before changing versions because they share this extension "
+                "origin. For official Chrome, run kimi-webbridge upgrade without a version while the extension "
+                "is connected, then retry version-sensitive actions such as upload once. For the Firefox port, "
+                "a 1.x extension behind a 2.x daemon is expected; do not downgrade only to silence it, and "
+                "upload/cdp are unavailable on that Firefox path."
             )
         else:
             recommendations.append(
