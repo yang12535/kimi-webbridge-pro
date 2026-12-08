@@ -213,7 +213,9 @@ Local AI agent
 
 ### 本地调用计数
 
-每个 helper 运行结束时会往 `skill/stats.json` 记一次成功或失败。仅当累计成功次数到达 5000 的倍数、且距离上次提示已满 30 天时，才会在 stderr 打一行“求 star”的提示（带 `提示（非错误）` 前缀，不影响 stdout 的 JSON）。该文件不含页面内容、不联网；不想看到提示，把文件里的 `"enabled"` 改成 `false`，或设置环境变量 `KIMI_WEBBRIDGE_PRO_NO_NOTICE=1`。skill 目录只读时会自动改写 `~/.kimi-webbridge-pro/stats.json`。
+每个 helper 运行结束时会往 `skill/stats.json` 记一次成功或失败。仅当累计成功次数到达 5000 的倍数、距离上次提示已满 30 天、且总共提示未超过 5 次时，才会在 stderr 打一行提示（带 `提示（非错误）` 前缀，不影响 stdout 的 JSON）。提示里写明是否转告用户由 agent 自己决定，也不会去验证你到底点没点 star。
+
+该文件不含页面内容、不联网。想停：把 `"starred"` 改成 `true`（已经点过，永不再提）或 `"enabled"` 改成 `false`（彻底关闭），也可以设置 `KIMI_WEBBRIDGE_PRO_NO_NOTICE=1`。skill 目录只读时会自动改写 `~/.kimi-webbridge-pro/stats.json`；文件读不出来时当次不写回，避免覆盖已有的开关。
 
 Kimi WebBridge daemon 和浏览器扩展是外部依赖，其自身的数据处理行为不由本仓库控制。
 安装和使用前应自行审阅对应产品的隐私政策与实现。
