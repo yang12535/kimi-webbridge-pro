@@ -196,6 +196,46 @@ class DoctorTests(unittest.TestCase):
         self.assertTrue(any("kimi-webbridge upgrade" in item for item in recommendations))
         self.assertTrue(doctor.report_ready(report))
 
+    def test_firefox_port_mismatch_is_reported_as_expected(self):
+        report = {
+            "binary": {"exists": True},
+            "status": {
+                "running": True,
+                "extension_connected": True,
+                "extension_id": doctor.FIREFOX_PORT_EXTENSION_ID,
+                "version": "v2.0.39",
+                "extension_version": "1.11.8",
+                "version_mismatch": {"daemon": "v2.0.39", "extension": "1.11.8"},
+            },
+            "pid_file": {"exists": False},
+            "port_open": True,
+        }
+
+        recommendations = doctor.build_recommendations(report)
+
+        self.assertTrue(any("Firefox port" in item for item in recommendations))
+        self.assertFalse(any("kimi-webbridge upgrade" in item for item in recommendations))
+        self.assertTrue(doctor.report_ready(report))
+
+    def test_matching_firefox_port_version_gets_no_mismatch_hint(self):
+        report = {
+            "binary": {"exists": True},
+            "status": {
+                "running": True,
+                "extension_connected": True,
+                "extension_id": doctor.FIREFOX_PORT_EXTENSION_ID,
+                "version": "v1.11.8",
+                "extension_version": "1.11.8",
+            },
+            "pid_file": {"exists": False},
+            "port_open": True,
+        }
+
+        recommendations = doctor.build_recommendations(report)
+
+        self.assertFalse(any("versions differ" in item for item in recommendations))
+        self.assertFalse(any("Firefox port" in item for item in recommendations))
+
     def test_unparseable_version_is_not_labeled_outdated(self):
         report = {
             "binary": {"exists": True},

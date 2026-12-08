@@ -16,6 +16,7 @@ from webbridge_client import configure_utf8_output, post_command
 
 
 STORE_EXTENSION_ID = "fldmhceldgbpfpkbgopacenieobmligc"
+FIREFOX_PORT_EXTENSION_ID = "hinhmbbmelmmgiehkfmmkmfndadahmkk"
 
 
 def default_binary_path():
@@ -79,6 +80,21 @@ def numeric_version(value):
     if not match:
         return None
     return tuple(int(part) for part in match.groups())
+
+
+def looks_like_firefox_port(status):
+    """Detect the community Firefox port, which reuses the official Chrome origin.
+
+    The port rewrites its WebSocket Origin to the official Chrome extension id, so the
+    daemon reports that id while the connected release is an older 1.x build.
+    """
+    if status.get("extension_id") != FIREFOX_PORT_EXTENSION_ID:
+        return False
+    extension_version = numeric_version(status.get("extension_version"))
+    daemon_version = numeric_version(status.get("version") or status.get("daemon_version"))
+    if extension_version is None or daemon_version is None:
+        return False
+    return extension_version[0] < daemon_version[0]
 
 
 def parse_status_output(stdout):
@@ -306,7 +322,9 @@ def build_recommendations(report):
         )
     elif not status.get("extension_connected"):
         recommendations.append(
-            "Open Chrome and enable the Kimi WebBridge extension; rerun with --wait-connected before giving up."
+            "Open the browser and enable the Kimi WebBridge extension; rerun with --wait-connected 60 "
+            "before giving up. The community Firefox port can take about 40 s to reconnect after a daemon "
+            "start, and only one browser extension can hold the daemon slot at a time."
         )
     else:
         if probe_failed(report):
@@ -335,11 +353,19 @@ def build_recommendations(report):
     extension_version = numeric_version(status.get("extension_version"))
     versions_differ = daemon_version and extension_version and daemon_version != extension_version
     if status.get("version_mismatch") or versions_differ:
-        recommendations.append(
-            "The daemon and browser extension versions differ. With the connected extension, run "
-            "kimi-webbridge upgrade without a version to install its matching daemon release, then retry "
-            "version-sensitive actions such as upload once."
-        )
+        if looks_like_firefox_port(status):
+            recommendations.append(
+                "The connected client looks like the community Firefox port: it reuses the official Chrome "
+                "extension origin and speaks an older 1.x protocol. Treat version_mismatch as expected here, "
+                "do not downgrade the daemon only to silence it, and remember upload/cdp stay unavailable "
+                "on that path."
+            )
+        else:
+            recommendations.append(
+                "The daemon and browser extension versions differ. With the connected extension, run "
+                "kimi-webbridge upgrade without a version to install its matching daemon release, then retry "
+                "version-sensitive actions such as upload once."
+            )
 
     for conflict in report.get("skill_conflicts") or []:
         if conflict.get("scope") == "same_root":

@@ -30,7 +30,7 @@ Run:
 |---|---|
 | Binary missing | If the user asked to install it, use the official installer. Otherwise confirm before running downloaded code. |
 | `running: false` | Use `doctor.py --start --wait-connected 20` when starting is appropriate. This delegates stale-PID handling to the daemon before any manual PID-file cleanup. |
-| `running: true`, `extension_connected: false` | Wait briefly with `doctor.py --wait-connected 20`; if still disconnected, ask the user to open the browser and verify that the [Kimi WebBridge extension](https://chromewebstore.google.com/detail/kimi-webbridge/fldmhceldgbpfpkbgopacenieobmligc?pli=1) is installed and enabled. |
+| `running: true`, `extension_connected: false` | Wait briefly with `doctor.py --wait-connected 20`; if still disconnected, ask the user to open the browser and verify that the [Kimi WebBridge extension](https://chromewebstore.google.com/detail/kimi-webbridge/fldmhceldgbpfpkbgopacenieobmligc?pli=1) is installed and enabled. The community Firefox port can take about 40 s to reconnect after a daemon start, so retry once with `--wait-connected 60` before concluding it is missing. |
 | Both fields are `true` | Return to `SKILL.md` and send browser commands. |
 
 ## Post-install verification
@@ -126,7 +126,7 @@ The helper requires `systemctl`, `flock`, and Python 3, and refuses older binari
 
 When the current v2 daemon reports `version_mismatch`, use `kimi-webbridge upgrade` without a version while that extension is connected. The official command deliberately installs the daemon release matching the browser-store extension, even when that is numerically older; exact protocol alignment is the target. A pinned `upgrade vX.Y.Z` may move in either direction. An unknown or unparsed version is not proof of being outdated.
 
-When daemon and extension versions differ, doctor emits a non-blocking alignment recommendation. Version-sensitive actions such as upload should be retried only once after alignment. If telemetry DEBUG heartbeats dominate upstream daemon logs, filter for WebSocket, error, panic, and action lines while diagnosing; changing the daemon's default telemetry log level is outside this skill repository.
+When daemon and extension versions differ, doctor emits a non-blocking alignment recommendation. Version-sensitive actions such as upload should be retried only once after alignment. When the connected extension reports the official Chrome extension id with a 1.x version behind a 2.x daemon, it is usually the community Firefox port: treat the mismatch as expected, do not downgrade the daemon only to silence it, and remember `upload` and `cdp` are unavailable on that path. If telemetry DEBUG heartbeats dominate upstream daemon logs, filter for WebSocket, error, panic, and action lines while diagnosing; changing the daemon's default telemetry log level is outside this skill repository.
 
 ## Recover a stale PID
 

@@ -174,6 +174,7 @@ Action availability depends on the installed daemon and extension versions. The 
 
 - Prefer a known full URL copied from `list_tabs`/`navigate`, for example `https://console.example.com/cam/user`, or a known hostname such as `console.example.com`.
 - Matching is version-dependent. Extension 1.11.6 normalizes non-wildcard URL/hostname input to a host match and ignores the path. Older releases accepted some Chrome-style match patterns. Do not treat either behavior as a stable cross-version substring or wildcard contract.
+- Appending a wildcard to a scheme and host turns the value into a match pattern instead of a host: `http://192.0.2.10:9191/*` can return no tab, while `192.0.2.10` or the exact URL works.
 - Bare fragments such as `http`, `console`, or `.com`, host-and-port shorthand, and broad patterns such as `*://*/*` are not reliable across supported versions.
 - Use `active:true` only with a known URL/hostname. It means "borrow the foreground tab if that known host matches," not "enumerate or guess the current tab."
 
