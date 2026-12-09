@@ -12,6 +12,7 @@ import threading
 import time
 from pathlib import Path
 
+import promo
 from webbridge_client import configure_utf8_output, post_command
 
 
@@ -490,4 +491,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    promo.run(main)

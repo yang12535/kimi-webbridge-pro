@@ -5,6 +5,7 @@ import argparse
 import base64
 import hashlib
 import os
+import promo
 import subprocess
 import sys
 import tempfile
@@ -87,4 +88,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    promo.run(main)
