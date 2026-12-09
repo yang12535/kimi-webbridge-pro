@@ -1,6 +1,6 @@
 # Operations
 
-Read this file when Kimi WebBridge is missing, stopped, disconnected, timing out, or behaving inconsistently.
+Read this file when Kimi WebBridge is stopped, disconnected, timing out, or behaving inconsistently. For first-time installation and browser-client downloads, read [setup.md](setup.md).
 
 ## Status routing
 
@@ -28,72 +28,22 @@ Run:
 
 | Observed state | Action |
 |---|---|
-| Binary missing | If the user asked to install it, use the official installer. Otherwise confirm before running downloaded code. |
+| Binary missing | If the user asked to install it, follow [setup.md](setup.md). Otherwise confirm before running downloaded code. |
 | `running: false` | Use `doctor.py --start --wait-connected 20` when starting is appropriate. This delegates stale-PID handling to the daemon before any manual PID-file cleanup. |
-| `running: true`, `extension_connected: false` | Wait briefly with `doctor.py --wait-connected 20`; if still disconnected, ask the user to open the browser and verify that the [Kimi WebBridge extension](https://chromewebstore.google.com/detail/kimi-webbridge/fldmhceldgbpfpkbgopacenieobmligc?pli=1) is installed and enabled. |
+| `running: true`, `extension_connected: false` | Wait briefly with `doctor.py --wait-connected 20`; if still disconnected, ask the user to open the browser and verify that a [supported browser client](setup.md#choose-a-browser-client) is installed and enabled. The experimental community Firefox port can take about 40 s to reconnect after a daemon start, so retry once with `--wait-connected 60` before concluding it is missing. |
 | Both fields are `true` | Return to `SKILL.md` and send browser commands. |
 
-## Post-install verification
+## Interpret the doctor report
 
-Use the readiness smoke test after installing or updating the skill. It checks the local daemon and lists tabs without opening, closing, or modifying browser pages.
-
-PowerShell:
-
-```powershell
-py -3 scripts\doctor.py --wait-connected 20
-& scripts\invoke.ps1 -Session "kimi-webbridge-pro-smoke" -Action "list_tabs"
-```
-
-POSIX:
-
-```bash
-python3 scripts/doctor.py --wait-connected 20
-scripts/invoke.sh --session kimi-webbridge-pro-smoke --action list_tabs
-```
-
-If `extension_connected` remains false, open the browser and confirm the Kimi WebBridge extension is installed and enabled, then rerun the readiness smoke test. Run page-changing smoke tests only when you intentionally want to open a task-owned tab.
-
-Interpret the doctor report as follows:
+For the post-install readiness smoke test, use [setup.md](setup.md#verify-the-installation).
 
 - `ready: true`: the daemon is running, the extension is connected, and the daemon port is reachable.
 - `reason`: a short machine-readable readiness summary such as `ready`, `daemon not running`, `extension not connected`, or `daemon port not reachable`.
 - `ready: false` with `status.running: false`: start the daemon, or use `doctor.py --start --wait-connected 20` when starting it is appropriate.
-- `ready: false` with `status.running: true` and `status.extension_connected: false`: open Chrome, install or enable the extension, and rerun `doctor.py`.
+- `ready: false` with `status.running: true` and `status.extension_connected: false`: open the intended browser, install or enable a [supported client](setup.md#choose-a-browser-client), and rerun `doctor.py`.
 - `pid_file.stale: true`: first use `doctor.py --start --wait-connected 20`; remove `daemon.pid` manually only if startup still fails and the recorded process is verified gone.
 - `skill_conflicts[].scope: "same_root"`: the official and Pro skills definitely coexist in one root. Prefer Pro for helper-driven workflows and decide explicitly whether the official copy is still needed.
 - `skill_conflicts[].scope: "multiple_roots"`: both names exist across known roots. Treat this as conditional because the roots may belong to different Agents; act only if the current Agent loads both.
-
-Prerequisite links:
-
-- Kimi WebBridge Pro source and issue tracker: `https://github.com/yang12535/kimi-webbridge-pro`
-- Kimi WebBridge documentation and daemon setup: `https://www.kimi.com/zh-cn/features/webbridge`
-- Chrome Web Store extension: `https://chromewebstore.google.com/detail/kimi-webbridge/fldmhceldgbpfpkbgopacenieobmligc?pli=1`
-
-Official installers:
-
-```powershell
-irm https://cdn.kimi.com/webbridge/install.ps1 | iex
-```
-
-```bash
-curl -fsSL https://cdn.kimi.com/webbridge/install.sh | bash -s -- --no-skill
-```
-
-The current POSIX installer otherwise installs the official `kimi-webbridge` skill as well as the daemon. When installing this Pro skill separately, pass `--no-skill` to avoid an ambiguous same-root duplicate. This option does not remove an existing official skill.
-
-## Linux login autostart
-
-Current v2 daemon builds expose `start --foreground`, so Linux users can opt into a supervised systemd user service without root:
-
-```bash
-# Inspect the exact unit first; this makes no changes.
-scripts/install_linux_autostart.sh --print-unit
-
-# Install, enable, and start ~/.config/systemd/user/kimi-webbridge.service.
-scripts/install_linux_autostart.sh
-```
-
-The helper requires `systemctl`, `flock`, and Python 3, and refuses older binaries that do not advertise `start --foreground`. It serializes changes and probes the existing service/direct-daemon state before stopping anything. To avoid signaling a reused PID, it refuses to replace a directly started daemon while that daemon is running; stop it explicitly, verify `status`, and rerun the helper. It also refuses to shadow a same-named unit already loaded from another systemd search path. A failed transition attempts to restore the prior unit, enablement, and runtime state, and warns if restoration is incomplete. Uninstall reloads and verifies the effective fragment and rejects active drop-ins before stopping the service. Remove the service with `scripts/install_linux_autostart.sh --uninstall`. A user service starts at login (`default.target`); the upstream daemon remains responsible for cleaning its PID file on exit.
 
 ## Lifecycle commands
 
@@ -116,17 +66,17 @@ The helper requires `systemctl`, `flock`, and Python 3, and refuses older binari
 | Bash helper exits 7 | The daemon is unreachable. Run `doctor.py --start --wait-connected 20`; the helper preserves curl exit 7. |
 | Bash helper exits 28 | The request exceeded its client deadline. Run `doctor.py --probe` before retrying; the helper preserves curl exit 28. |
 | Bash helper exits 22 | The daemon returned non-2xx HTTP. The response body is preserved for diagnosis, including on curl versions older than 7.76. |
-| Extension remains disconnected | Open the browser, install or enable the Chrome Web Store extension, and retry status. |
+| Extension remains disconnected | Open the intended browser, install or enable a [supported client](setup.md#choose-a-browser-client), and retry status. |
 | Extension is connected but actions fail | Read logs for version, multi-browser, or extension-upgrade errors. |
 | Extension connected but every action fails or times out | Run `doctor.py --probe` to confirm, then restart the daemon once (`kimi-webbridge restart`) and retry. The extension WebSocket can be a zombie that `status` cannot detect. |
-| The error asks for an extension update | Update the extension from the Chrome Web Store link above; do not repeatedly retry the action. |
+| The error asks for an extension update | Update the client through its [installation channel](setup.md#choose-a-browser-client); do not repeatedly retry the action. |
 | An action returns `Unknown tool` | Treat it as unavailable in the installed daemon/extension pair. Check both versions and update through official channels before retrying once; do not silently replace it with unrestricted `evaluate` or `cdp`. |
 
 `status.extension_id` may differ from the Chrome Web Store URL ID. Treat `doctor.py`'s `ready` result as the authoritative readiness signal because it includes daemon status, extension connectivity, and the `127.0.0.1:10086` port probe; use the ID only as supporting diagnostic context.
 
 When the current v2 daemon reports `version_mismatch`, use `kimi-webbridge upgrade` without a version while that extension is connected. The official command deliberately installs the daemon release matching the browser-store extension, even when that is numerically older; exact protocol alignment is the target. A pinned `upgrade vX.Y.Z` may move in either direction. An unknown or unparsed version is not proof of being outdated.
 
-When daemon and extension versions differ, doctor emits a non-blocking alignment recommendation. Version-sensitive actions such as upload should be retried only once after alignment. If telemetry DEBUG heartbeats dominate upstream daemon logs, filter for WebSocket, error, panic, and action lines while diagnosing; changing the daemon's default telemetry log level is outside this skill repository.
+When daemon and extension versions differ, doctor emits a non-blocking alignment recommendation. Version-sensitive actions such as upload should be retried only once after alignment. An official Chrome extension id with a 1.x extension behind a 2.x daemon is not sufficient to identify the browser: older official Chrome clients and the experimental community Firefox port share that origin. Confirm the connected browser before changing versions. Official Chrome follows the normal alignment advice above; for the experimental community Firefox port, the mismatch is expected, so do not downgrade the daemon only to silence it, and remember `upload` and `cdp` are unavailable on that path. If telemetry DEBUG heartbeats dominate upstream daemon logs, filter for WebSocket, error, panic, and action lines while diagnosing; changing the daemon's default telemetry log level is outside this skill repository.
 
 ## Recover a stale PID
 

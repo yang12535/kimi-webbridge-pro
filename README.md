@@ -54,112 +54,11 @@ Kimi WebBridge Pro 是一个独立的 Agent skill，通过本机 Kimi WebBridge 
 
 ## 快速开始
 
-### 1. 安装 Kimi WebBridge
+### 1. 安装与自检
 
-使用本 skill 前需要同时安装本地 daemon 和浏览器扩展：
+daemon、浏览器客户端和本 skill 的安装步骤统一见 [setup.md](skill/references/setup.md)。其中列出了 Chrome 官方商店、官方离线包、实验性 Firefox 社区移植版和 crxsoso 第三方镜像，以及安装后自检和可选 Linux 登录自启动。
 
-- [Kimi WebBridge 中文官方说明与 daemon 安装](https://www.kimi.com/zh-cn/features/webbridge)
-- [Chrome Web Store：Kimi WebBridge 扩展](https://chromewebstore.google.com/detail/kimi/fldmhceldgbpfpkbgopacenieobmligc?pli=1)
-
-#### 关于其他方向的拓展推荐
-- [Kimi WebBridge firefox 社区重写版 拓展](https://addons.mozilla.org/zh-CN/firefox/addon/15640142a71c47e7a6a6)
-- [国内三方镜像站 crxsoso](https://www.crxsoso.com/webstore/detail/fldmhceldgbpfpkbgopacenieobmligc)
-- [官方crx离线包下载链接](https://kimi-web-img.kimi.ai/webbridge/latest/extension/kimi-webbridge-extension.zip)
-
-> 注：仅对其做推荐，不对来源负责。
-
-Windows 官方安装命令：
-
-```powershell
-irm https://cdn.kimi.com/webbridge/install.ps1 | iex
-```
-
-POSIX 官方安装命令：
-
-```bash
-curl -fsSL https://cdn.kimi.com/webbridge/install.sh | bash -s -- --no-skill
-```
-
-执行远程安装脚本前，请确认域名和脚本来源符合你的安全要求。
-官方 POSIX installer 默认还会安装旧的 `kimi-webbridge` skill。准备单独安装本 Pro
-skill 时使用 `--no-skill`，避免同一 skills 目录中两个 skill 并存后 Agent 选错。
-这不会删除已经存在的官方 skill；是否保留应由用户明确决定。
-
-### 2. 安装 skill
-
-将仓库中的 `skill/` 目录复制到你的 Agent 所使用的 skills 目录，并保持目录名为
-`kimi-webbridge-pro`。不同 Agent 的 skills 路径和重载方式不同，请以对应 Agent
-文档为准。
-
-通用结构：
-
-```text
-<agent-skills-directory>/
-└── kimi-webbridge-pro/
-    ├── SKILL.md
-    ├── agents/
-    ├── references/
-    └── scripts/
-```
-
-#### Codex 安装示例
-
-Windows：
-
-```powershell
-git clone https://github.com/yang12535/kimi-webbridge-pro.git
-$target = "$env:USERPROFILE\.codex\skills\kimi-webbridge-pro"
-New-Item -ItemType Directory -Path $target -Force | Out-Null
-Copy-Item ".\kimi-webbridge-pro\skill\*" -Destination $target -Recurse -Force
-```
-
-Linux / macOS：
-
-```bash
-git clone https://github.com/yang12535/kimi-webbridge-pro.git
-mkdir -p ~/.codex/skills/kimi-webbridge-pro
-cp -R kimi-webbridge-pro/skill/. ~/.codex/skills/kimi-webbridge-pro/
-```
-
-重新启动 Agent 或打开新会话，使 skill 列表重新加载。
-
-### 3. 自检
-
-在发送浏览器动作前，先确认 daemon 和扩展都已就绪：
-
-Windows：
-
-```powershell
-py -3 .\kimi-webbridge-pro\skill\scripts\doctor.py --wait-connected 20
-```
-
-Linux / macOS：
-
-```bash
-python3 ./kimi-webbridge-pro/skill/scripts/doctor.py --wait-connected 20
-```
-
-`doctor.py` 默认不启动 daemon，也不发送浏览器动作。只有显式传入 `--start` 时才会尝试启动 daemon。
-它也会报告同一 skills 根目录内的确定冲突；若两个 skill 位于不同的已知根目录，则给出
-条件式提醒，由用户判断当前 Agent 是否同时加载这两个根目录。
-
-Linux 用户可在安装当前 v2 daemon 后选择启用无 root 的登录自启动：
-
-```bash
-# 先只查看将要安装的 unit
-./kimi-webbridge-pro/skill/scripts/install_linux_autostart.sh --print-unit
-
-# 安装、启用并启动 systemd user service
-./kimi-webbridge-pro/skill/scripts/install_linux_autostart.sh
-```
-
-该 helper 需要 `systemctl`、`flock` 和 Python 3，会拒绝不支持 `start --foreground` 的旧 daemon；
-如果检测到直接启动的 daemon 仍在运行，它会保持现状并要求先显式停止，避免误杀复用 PID；
-如果其他 systemd 搜索路径已加载同名 unit，它也会拒绝用用户配置静默遮蔽；
-安装或卸载失败时会尝试恢复原 unit 以及先前的启用/运行状态，并在恢复不完整时警告；详见
-[`operations.md`](skill/references/operations.md)。
-
-### 4. 调用
+### 2. 调用
 
 ```text
 使用 $kimi-webbridge-pro 查看我当前登录的网页。
@@ -230,6 +129,7 @@ kimi-webbridge-pro/
     │   ├── handle_popup.md
     │   └── network_debug.md
     ├── references/
+    │   ├── setup.md
     │   ├── protocol.md
     │   ├── operations.md
     │   └── how-it-works.md
@@ -251,8 +151,9 @@ kimi-webbridge-pro/
 
 - `SKILL.md`：Agent 正常执行时读取的操作手册
 - `examples/`：按需读取的端到端工作流样例
+- `setup.md`：daemon、浏览器客户端、skill 安装与安装后自检
 - `protocol.md`：动作参数、响应和隐私约束
-- `operations.md`：安装、状态检查和 daemon 故障恢复
+- `operations.md`：状态检查和 daemon 故障恢复
 - `how-it-works.md`：面向人类维护者的原理说明，内容较长，不推荐 Agent 日常加载
 
 网页终端为实验性功能，尚未经过长时间稳定性测试，不保证稳定。使用 [terminal.py](skill/scripts/terminal.py) 读屏、核对输入回显、等待提交后的输出。ttyd 和 EVE HTML5 画布各自的调用方式见[终端操作说明](skill/references/terminal.md)。
@@ -366,8 +267,9 @@ py -3 -m unittest discover -s tests -v
 
 1. 脚本只保留帮助理解意图的最小注释
 2. `SKILL.md` 只写 Agent 必须执行的步骤和常见问题
-3. 协议细节进入 `protocol.md`
-4. 生命周期与恢复流程进入 `operations.md`
-5. 原理和设计原因进入 `how-it-works.md`
+3. 安装步骤和浏览器客户端渠道进入 `setup.md`
+4. 协议细节进入 `protocol.md`
+5. 生命周期与恢复流程进入 `operations.md`
+6. 原理和设计原因进入 `how-it-works.md`
 
 涉及 daemon 协议的改动应通过真实请求验证，不能只依据旧文档推断。

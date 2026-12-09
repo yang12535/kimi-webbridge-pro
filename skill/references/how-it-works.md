@@ -189,7 +189,8 @@ skill 同时被一个 Agent 发现时仍可能产生选择歧义；因此新装 
 
 - `SKILL.md` 只放 agent 完成任务必须知道的内容
 - `protocol.md` 记录动作参数和协议约束
-- `operations.md` 记录安装、状态和故障恢复
+- `setup.md` 记录 daemon、浏览器客户端、skill 安装和安装后自检
+- `operations.md` 记录状态和故障恢复
 - `scripts/` 保持小而确定，只写必要注释
 - 本文只解释原理和取舍，不参与日常执行
 

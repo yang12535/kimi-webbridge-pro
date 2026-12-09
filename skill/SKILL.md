@@ -20,13 +20,14 @@ Project source and issue tracker: https://github.com/yang12535/kimi-webbridge-pr
    python3 scripts/doctor.py --wait-connected 20
    ```
 
-   Proceed only when the report has `"ready": true`. Otherwise read [operations.md](references/operations.md).
+   Proceed only when the report has `"ready": true`. For installation or a missing browser client, read [setup.md](references/setup.md); for runtime failures, read [operations.md](references/operations.md).
 2. Assign one stable `session` name for each controlled tab or independent workstream.
 3. Use `find_tab` for user-owned existing tabs, or `navigate` with `newTab:true` for task-owned tabs.
 
 ## Quick decision tree
 
 - Need the user's existing login state? Use `find_tab` with a known URL or hostname, then take a snapshot and verify URL/title before acting.
+- `find_tab` needs a host or an exact URL, not a match pattern: `http://192.0.2.10:9191/*` can match nothing, while `192.0.2.10` or the exact URL works.
 - User says only "current tab" and gives no URL or hostname? Do not guess with a broad wildcard; ask for the URL/domain or use a dedicated current-tab API when the host agent provides one.
 - Need a side tab for a lookup or analysis? Give it a different session so it cannot displace the original tab's session selection.
 - Need an isolated tab you can close later? Use `navigate` with `newTab:true`.

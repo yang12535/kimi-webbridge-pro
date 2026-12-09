@@ -150,6 +150,8 @@ At least one condition is required. A condition-less call prints `{"matched":fal
 
 Action availability depends on the installed daemon and extension versions. The core actions below are broadly available. Extension 1.10.1 also exposes the version-dependent CDP input actions listed here; treat `Unknown tool` as an unavailable capability and follow [operations.md](operations.md).
 
+The community Firefox port is **experimental**. Basic control actions are expected to work, but advanced-action behavior differs; read [setup.md](setup.md#choose-a-browser-client) before using `save_as_pdf` or `network`.
+
 | Action | Arguments | Purpose |
 |---|---|---|
 | `navigate` | `url`, `newTab`, optional `group_title` | Navigate the selected tab or create a task-owned tab. Helpers allow 45s by default so the daemon's roughly 30s load error can arrive intact. |
@@ -174,6 +176,7 @@ Action availability depends on the installed daemon and extension versions. The 
 
 - Prefer a known full URL copied from `list_tabs`/`navigate`, for example `https://console.example.com/cam/user`, or a known hostname such as `console.example.com`.
 - Matching is version-dependent. Extension 1.11.6 normalizes non-wildcard URL/hostname input to a host match and ignores the path. Older releases accepted some Chrome-style match patterns. Do not treat either behavior as a stable cross-version substring or wildcard contract.
+- Appending a wildcard to a scheme and host turns the value into a match pattern instead of a host: `http://192.0.2.10:9191/*` can return no tab, while `192.0.2.10` or the exact URL works.
 - Bare fragments such as `http`, `console`, or `.com`, host-and-port shorthand, and broad patterns such as `*://*/*` are not reliable across supported versions.
 - Use `active:true` only with a known URL/hostname. It means "borrow the foreground tab if that known host matches," not "enumerate or guess the current tab."
 
