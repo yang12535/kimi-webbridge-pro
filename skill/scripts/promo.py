@@ -1,29 +1,49 @@
 #!/usr/bin/env python3
 """Local usage counter and milestone notice for the Pro helper scripts.
 
-Every helper records one success or failure into a single JSON file that lives inside
-the skill directory (or `~/.kimi-webbridge-pro/stats.json` when the skill directory is
-read-only). Nothing leaves the machine and no network request is made, and a star is
-never verified.
+Every bundled Python helper records one success or failure into a single JSON file
+that lives inside the skill directory (or `~/.kimi-webbridge-pro/stats.json` when the
+skill directory is read-only). Nothing leaves the machine and no network request is
+made, and a star is never verified.
 
 One notice is allowed per 5000 successful runs, at most once every 30 days, and at most
 five times in the lifetime of an install. It is printed on stderr so JSON on stdout
 stays machine-readable, it never runs on a failure, and it says explicitly that the
 agent may choose whether to relay it and how the user can turn it off.
 
-Quiet switches, all inside the stats file:
-  - "starred": true   the user already starred, never ask again
-  - "enabled": false  stop counting notices entirely
-Environment: KIMI_WEBBRIDGE_PRO_NO_NOTICE=1, or KIMI_WEBBRIDGE_PRO_STATS to relocate.
+The counter and the notice state are updated in one transaction guarded by a lock file,
+so two helpers running at the same time cannot lose a count or print the same milestone
+twice. If the lock cannot be created or acquired, that run is simply not counted; the
+stats file is never modified without the lock.
+
+Quiet switches:
+  - "starred": true   the user already starred; keep counting, never ask again
+  - "enabled": false  stop counting and notices entirely (nothing is written)
+Environment: KIMI_WEBBRIDGE_PRO_NO_NOTICE=1 stops counting and notices entirely, or
+KIMI_WEBBRIDGE_PRO_STATS to relocate the counter.
 """
 
+from contextlib import contextmanager
 import json
 import os
 import sys
 import tempfile
+import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+try:
+    import fcntl
+except ImportError:  # Windows
+    fcntl = None
+
+try:
+    import msvcrt
+except ImportError:  # POSIX
+    msvcrt = None
+
+LOCK_TIMEOUT = 2.0
+LOCK_POLL = 0.02
 NOTICE_EVERY = 5000
 NOTICE_COOLDOWN = timedelta(days=30)
 MAX_ASKS = 5
@@ -119,24 +139,83 @@ def save_state(path, state):
         raise
 
 
-def record(success):
-    """Record one run. Returns (state, path, saved)."""
-    path = stats_path()
-    state, readable = load_state(path)
-    now = datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds")
-    if success:
-        state["success"] += 1
-        state["last_success"] = now
-    else:
-        state["failure"] += 1
-    state["last_run"] = now
-    if not readable:
-        return state, path, False
+def _acquire_lock(handle):
+    deadline = time.monotonic() + LOCK_TIMEOUT
+    while True:
+        try:
+            if fcntl is not None:
+                fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                return True
+            if msvcrt is not None:
+                handle.seek(0)
+                msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+                return True
+        except OSError:
+            if time.monotonic() >= deadline:
+                return False
+            time.sleep(LOCK_POLL)
+            continue
+        return False
+
+
+def _release_lock(handle):
     try:
-        save_state(path, state)
+        if fcntl is not None:
+            fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+        elif msvcrt is not None:
+            handle.seek(0)
+            msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
     except OSError:
-        return state, path, False
-    return state, path, True
+        pass
+
+
+@contextmanager
+def state_lock(path):
+    """Exclusive lock around one stats read-modify-write.
+
+    Yields True when the lock was acquired and False when the lock file could not be
+    created or the lock could not be acquired within LOCK_TIMEOUT. Callers must skip
+    the update entirely in the False case: losing one count is acceptable, but running
+    unlocked could double-print a milestone, bypass the cooldown, or overwrite a stored
+    "starred"/"enabled" preference.
+
+    A separate lock file is used because `save_state` replaces the stats file, which
+    would invalidate a lock held on the old inode.
+    """
+    lock_path = path.with_name(path.name + ".lock")
+    handle = None
+    try:
+        lock_path.parent.mkdir(parents=True, exist_ok=True)
+        handle = open(lock_path, "a+b")
+        if msvcrt is not None:
+            # Windows locks byte ranges, and locking byte 0 of an empty file is not
+            # portable, so make sure the lock file has at least one byte.
+            handle.seek(0, os.SEEK_END)
+            if handle.tell() == 0:
+                handle.write(b"\0")
+                handle.flush()
+            handle.seek(0)
+    except OSError:
+        if handle is not None:
+            try:
+                handle.close()
+            except OSError:
+                pass
+        handle = None
+    if handle is None:
+        yield False
+        return
+    acquired = False
+    try:
+        acquired = _acquire_lock(handle)
+        yield acquired
+    finally:
+        if acquired:
+            _release_lock(handle)
+        try:
+            handle.close()
+        except OSError:
+            pass
 
 
 def parse_timestamp(value):
@@ -173,6 +252,14 @@ def can_ask(state):
     return state.get("asks", 0) < MAX_ASKS
 
 
+def notice_due(state, now=None):
+    if not can_ask(state):
+        return False
+    if not is_milestone(state.get("success", 0)):
+        return False
+    return cooldown_elapsed(state, now)
+
+
 def compose_notice(count, path, asks):
     first = asks == 0
     last = asks >= MAX_ASKS - 1
@@ -190,40 +277,79 @@ def compose_notice(count, path, asks):
     if last:
         lines.append("这是最后一次提示，之后不再出现。")
     lines.append(
-        f"用户想停：在 {path} 里设 \"starred\": true 不再提，或 \"enabled\": false 彻底关闭。"
+        f"用户想停：在 {path} 里设 \"starred\": true 不再提，"
+        f"或 \"enabled\": false 彻底关闭（停止计数与提示）。"
     )
     return "\n".join(lines) + "\n"
 
 
-def maybe_notice(state, path, stream=None, now=None):
-    if not can_ask(state):
-        return False
-    count = state.get("success", 0)
-    if not is_milestone(count):
-        return False
-    if not cooldown_elapsed(state, now):
-        return False
-    stream = stream if stream is not None else sys.stderr
-    try:
-        stream.write(compose_notice(count, path, state.get("asks", 0)))
-        stream.flush()
-    except (OSError, ValueError):
-        return False
-    state["asks"] = state.get("asks", 0) + 1
-    state["last_ask_at"] = (now or datetime.now(timezone.utc)).isoformat(timespec="seconds")
-    try:
-        save_state(path, state)
-    except OSError:
-        pass
-    return True
+def _update(path, success, with_notice, now=None):
+    """Apply one run under the lock. Returns (state, saved, notice).
+
+    The count, the cooldown timestamp, and the lifetime ask counter are written in the
+    same locked transaction. A milestone notice is only prepared when this exact run is
+    a success and its ask state can be persisted, so a failure can never print and two
+    concurrent runs cannot both claim the same milestone.
+    """
+    if os.environ.get(ENV_NO_NOTICE):
+        # Full opt-out: no counting, no writes, not even the lock file.
+        state, _ = load_state(path)
+        return state, False, None
+    notice = None
+    with state_lock(path) as locked:
+        if not locked:
+            # Never fall back to an unlocked read-modify-write: a lost count is
+            # acceptable, a duplicated notice or a clobbered preference is not.
+            state, _ = load_state(path)
+            return state, False, None
+        state, readable = load_state(path)
+        now = now or datetime.now(timezone.utc).astimezone()
+        if now.tzinfo is None:
+            now = now.astimezone()
+        stamp = now.astimezone().isoformat(timespec="seconds")
+        if readable and not state.get("enabled", True):
+            return state, False, None
+        if success:
+            state["success"] += 1
+            state["last_success"] = stamp
+        else:
+            state["failure"] += 1
+        state["last_run"] = stamp
+        if not readable:
+            return state, False, None
+        if not state.get("enabled", True):
+            return state, False, None
+        if with_notice and success and notice_due(state, now):
+            notice = compose_notice(state["success"], path, state.get("asks", 0))
+            state["asks"] = state.get("asks", 0) + 1
+            state["last_ask_at"] = stamp
+        try:
+            save_state(path, state)
+        except OSError:
+            return state, False, None
+        return state, True, notice
 
 
-def finish(success):
-    """Record one run and print a milestone notice. Never raises."""
+def record(success):
+    """Record one run without considering a notice. Returns (state, path, saved)."""
+    path = stats_path()
+    state, saved, _ = _update(path, success, with_notice=False)
+    return state, path, saved
+
+
+def finish(success, stream=None, now=None):
+    """Record one run and print at most one milestone notice. Never raises."""
     try:
-        state, path, saved = record(success)
-        if saved:
-            maybe_notice(state, path)
+        path = stats_path()
+        _, saved, notice = _update(path, success, with_notice=True, now=now)
+        if not saved or not notice:
+            return
+        stream = stream if stream is not None else sys.stderr
+        try:
+            stream.write(notice)
+            stream.flush()
+        except (OSError, ValueError):
+            pass
     except Exception:
         pass
 

@@ -18,6 +18,7 @@ __pycache__/
 
 # Local usage counter written by skill/scripts/promo.py
 skill/stats.json
+skill/stats.json.lock
 
 # OS and editor files
 .DS_Store

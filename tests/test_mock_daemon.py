@@ -127,6 +127,8 @@ class MockDaemonCliTests(unittest.TestCase):
     ):
         env = os.environ.copy()
         env.setdefault("PYTHONIOENCODING", "utf-8")
+        # Keep the local usage counter out of the checkout and out of these tests.
+        env.setdefault("KIMI_WEBBRIDGE_PRO_NO_NOTICE", "1")
         if env_extra:
             env.update(env_extra)
         result = subprocess.run(

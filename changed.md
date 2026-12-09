@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- Added a local, rate-limited milestone notice for the bundled Python helpers: one stderr tip per 5000 successful runs, at most once per 30 days and five times per install, with `starred`, `enabled`, `KIMI_WEBBRIDGE_PRO_NO_NOTICE`, and `KIMI_WEBBRIDGE_PRO_STATS` opt-outs. Failures are counted but never print, the counter lives in the skill directory (or `~/.kimi-webbridge-pro/stats.json` when read-only) and never leaves the machine, and the count plus notice state are updated in one locked transaction so concurrent helpers cannot lose a count or repeat a milestone, and a run whose lock cannot be acquired is skipped rather than written unlocked. `enabled: false` and `KIMI_WEBBRIDGE_PRO_NO_NOTICE=1` stop counting entirely; `starred: true` keeps counting but never asks again.
+
 ## v1.1.0 - 2026-09-05
 
 ### Added

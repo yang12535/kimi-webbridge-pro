@@ -213,9 +213,9 @@ Local AI agent
 
 ### 本地调用计数
 
-每个 helper 运行结束时会往 `skill/stats.json` 记一次成功或失败。仅当累计成功次数到达 5000 的倍数、距离上次提示已满 30 天、且总共提示未超过 5 次时，才会在 stderr 打一行提示（带 `提示（非错误）` 前缀，不影响 stdout 的 JSON）。提示里写明是否转告用户由 agent 自己决定，也不会去验证你到底点没点 star。
+每个 Python helper 运行结束时会往 `skill/stats.json` 记一次成功或失败（`invoke.sh`/`invoke.ps1` 不计数）。仅当累计成功次数到达 5000 的倍数、距离上次提示已满 30 天、且总共提示未超过 5 次时，才会在 stderr 打一行提示（带 `提示（非错误）` 前缀，不影响 stdout 的 JSON）；失败的运行只计数、绝不提示。提示里写明是否转告用户由 agent 自己决定，也不会去验证你到底点没点 star。计数和提示状态在同一个加锁事务里更新，并发调用不会丢计数，也不会重复提示同一里程碑；如果拿不到锁，本次运行直接不计数也不提示，绝不做无锁写入。
 
-该文件不含页面内容、不联网。想停：把 `"starred"` 改成 `true`（已经点过，永不再提）或 `"enabled"` 改成 `false`（彻底关闭），也可以设置 `KIMI_WEBBRIDGE_PRO_NO_NOTICE=1`。skill 目录只读时会自动改写 `~/.kimi-webbridge-pro/stats.json`；文件读不出来时当次不写回，避免覆盖已有的开关。
+该文件不含页面内容、不联网。想停：把 `"starred"` 改成 `true`（已经点过，永不再提，但仍继续计数）或 `"enabled"` 改成 `false`（彻底关闭：不再计数也不再写文件），也可以设置 `KIMI_WEBBRIDGE_PRO_NO_NOTICE=1`（同样不计数、不写文件）。skill 目录只读时会自动改写 `~/.kimi-webbridge-pro/stats.json`；文件读不出来时当次不写回，避免覆盖已有的开关。
 
 Kimi WebBridge daemon 和浏览器扩展是外部依赖，其自身的数据处理行为不由本仓库控制。
 安装和使用前应自行审阅对应产品的隐私政策与实现。

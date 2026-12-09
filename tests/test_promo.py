@@ -1,5 +1,6 @@
 import io
 import json
+import multiprocessing
 import os
 import sys
 import tempfile
@@ -13,6 +14,17 @@ SCRIPTS_DIR = Path(__file__).parents[1] / "skill" / "scripts"
 sys.path.insert(0, str(SCRIPTS_DIR))
 
 import promo  # noqa: E402
+
+
+def _finish_in_child(stats_path, success, barrier):
+    """Subprocess entry point: record one run after the parent is ready."""
+    os.environ[promo.ENV_STATS_PATH] = stats_path
+    os.environ.pop(promo.ENV_NO_NOTICE, None)
+    sys.path.insert(0, str(SCRIPTS_DIR))
+    import promo as child_promo
+
+    barrier.wait()
+    child_promo.finish(success, stream=io.StringIO())
 
 
 class PromoTestCase(unittest.TestCase):
@@ -29,6 +41,12 @@ class PromoTestCase(unittest.TestCase):
 
     def read_state(self):
         return json.loads(self.path.read_text(encoding="utf-8"))
+
+    def write_state(self, **values):
+        state = promo.default_state()
+        state.update(values)
+        self.path.write_text(json.dumps(state), encoding="utf-8")
+        return state
 
     def build_state(self, success, **overrides):
         state = promo.default_state()
@@ -86,102 +104,227 @@ class RecordTests(PromoTestCase):
 
 class NoticeTests(PromoTestCase):
     def test_notice_prints_on_milestone(self):
-        state = self.build_state(5000)
+        self.write_state(success=4999)
         stream = io.StringIO()
 
-        shown = promo.maybe_notice(state, self.path, stream=stream, now=datetime.now(timezone.utc))
+        promo.finish(True, stream=stream)
 
-        self.assertTrue(shown)
         output = stream.getvalue()
         self.assertIn("5000", output)
         self.assertIn(promo.REPO_URL, output)
         self.assertIn("starred", output)
         self.assertIn("enabled", output)
+        state = self.read_state()
+        self.assertEqual(state["success"], 5000)
         self.assertEqual(state["asks"], 1)
+        self.assertIsNotNone(state["last_ask_at"])
 
-    def test_notice_says_how_the_agent_may_handle_it(self):
-        state = self.build_state(5000)
+    def test_failure_at_milestone_never_prints(self):
+        self.write_state(success=5000, asks=0)
         stream = io.StringIO()
 
-        promo.maybe_notice(state, self.path, stream=stream, now=datetime.now(timezone.utc))
+        promo.finish(False, stream=stream)
+
+        self.assertEqual(stream.getvalue(), "")
+        state = self.read_state()
+        self.assertEqual(state["failure"], 1)
+        self.assertEqual(state["success"], 5000)
+        self.assertEqual(state["asks"], 0)
+        self.assertIsNone(state["last_ask_at"])
+
+    def test_notice_says_how_the_agent_may_handle_it(self):
+        self.write_state(success=4999)
+        stream = io.StringIO()
+
+        promo.finish(True, stream=stream)
 
         self.assertIn("非错误", stream.getvalue())
         self.assertIn("是否转告", stream.getvalue())
 
     def test_last_notice_says_it_is_the_last(self):
-        state = self.build_state(25000, asks=4)
+        self.write_state(success=24999, asks=4)
         stream = io.StringIO()
 
-        shown = promo.maybe_notice(state, self.path, stream=stream, now=datetime.now(timezone.utc))
+        promo.finish(True, stream=stream)
 
-        self.assertTrue(shown)
         self.assertIn("最后一次", stream.getvalue())
-        self.assertEqual(state["asks"], 5)
+        self.assertEqual(self.read_state()["asks"], 5)
 
     def test_notice_stops_after_five_asks(self):
-        state = self.build_state(30000, asks=5)
+        self.write_state(success=29999, asks=5)
         stream = io.StringIO()
 
-        shown = promo.maybe_notice(state, self.path, stream=stream, now=datetime.now(timezone.utc))
+        promo.finish(True, stream=stream)
 
-        self.assertFalse(shown)
         self.assertEqual(stream.getvalue(), "")
+        self.assertEqual(self.read_state()["asks"], 5)
 
-    def test_starred_user_is_never_asked(self):
-        state = self.build_state(5000, starred=True)
+    def test_starred_user_is_never_asked_but_still_counted(self):
+        self.write_state(success=4999, starred=True)
         stream = io.StringIO()
 
-        shown = promo.maybe_notice(state, self.path, stream=stream, now=datetime.now(timezone.utc))
+        promo.finish(True, stream=stream)
 
-        self.assertFalse(shown)
         self.assertEqual(stream.getvalue(), "")
+        state = self.read_state()
+        self.assertEqual(state["success"], 5000)
+        self.assertTrue(state["starred"])
 
     def test_notice_is_suppressed_within_cooldown(self):
         now = datetime(2026, 12, 8, 12, 0, tzinfo=timezone.utc)
-        state = self.build_state(
-            5000,
+        self.write_state(
+            success=4999,
             asks=1,
             last_ask_at=(now - timedelta(days=3)).isoformat(),
         )
         stream = io.StringIO()
 
-        shown = promo.maybe_notice(state, self.path, stream=stream, now=now)
+        promo.finish(True, stream=stream, now=now)
 
-        self.assertFalse(shown)
         self.assertEqual(stream.getvalue(), "")
+        state = self.read_state()
+        self.assertEqual(state["success"], 5000)
+        self.assertEqual(state["asks"], 1)
 
     def test_notice_allowed_after_cooldown(self):
         now = datetime(2026, 12, 8, 12, 0, tzinfo=timezone.utc)
-        state = self.build_state(
-            10000,
+        self.write_state(
+            success=9999,
             asks=1,
             last_ask_at=(now - timedelta(days=31)).isoformat(),
         )
         stream = io.StringIO()
 
-        shown = promo.maybe_notice(state, self.path, stream=stream, now=now)
+        promo.finish(True, stream=stream, now=now)
 
-        self.assertTrue(shown)
+        self.assertNotEqual(stream.getvalue(), "")
+        state = self.read_state()
         self.assertEqual(state["asks"], 2)
-        self.assertEqual(state["last_ask_at"], now.isoformat(timespec="seconds"))
+        self.assertEqual(state["success"], 10000)
+        self.assertEqual(promo.parse_timestamp(state["last_ask_at"]), now)
 
-    def test_disabled_state_suppresses_notice(self):
-        state = self.build_state(5000, enabled=False)
+    def test_disabled_state_does_not_count_or_write(self):
+        original = self.write_state(success=5000, failure=3, enabled=False)
+        original_text = self.path.read_text(encoding="utf-8")
         stream = io.StringIO()
 
-        shown = promo.maybe_notice(state, self.path, stream=stream, now=datetime.now(timezone.utc))
+        promo.finish(True, stream=stream)
+        promo.record(True)
 
-        self.assertFalse(shown)
         self.assertEqual(stream.getvalue(), "")
+        self.assertEqual(self.path.read_text(encoding="utf-8"), original_text)
+        self.assertEqual(self.read_state(), original)
 
-    def test_environment_flag_suppresses_notice(self):
-        state = self.build_state(5000)
+    def test_environment_flag_does_not_count_or_write(self):
+        self.write_state(success=4999)
+        before = self.path.read_text(encoding="utf-8")
         stream = io.StringIO()
         with patch.dict(os.environ, {promo.ENV_NO_NOTICE: "1"}):
-            shown = promo.maybe_notice(state, self.path, stream=stream, now=datetime.now(timezone.utc))
+            promo.finish(True, stream=stream)
+            promo.record(True)
 
-        self.assertFalse(shown)
         self.assertEqual(stream.getvalue(), "")
+        self.assertEqual(self.path.read_text(encoding="utf-8"), before)
+
+    def test_second_run_after_milestone_is_silent(self):
+        self.write_state(success=4999)
+        first = io.StringIO()
+        second = io.StringIO()
+
+        promo.finish(True, stream=first)
+        promo.finish(True, stream=second)
+
+        self.assertNotEqual(first.getvalue(), "")
+        self.assertEqual(second.getvalue(), "")
+        self.assertEqual(self.read_state()["success"], 5001)
+
+
+class LockFailureTests(PromoTestCase):
+    def test_lock_timeout_skips_count_and_notice(self):
+        self.write_state(success=4999)
+        before = self.path.read_text(encoding="utf-8")
+        stream = io.StringIO()
+
+        with patch.object(promo, "_acquire_lock", return_value=False):
+            promo.finish(True, stream=stream)
+
+        self.assertEqual(stream.getvalue(), "")
+        self.assertEqual(self.path.read_text(encoding="utf-8"), before)
+
+    def test_lock_file_creation_failure_skips_count_and_notice(self):
+        self.write_state(success=4999)
+        before = self.path.read_text(encoding="utf-8")
+        stream = io.StringIO()
+
+        with patch.object(promo, "open", side_effect=PermissionError("denied"), create=True):
+            promo.finish(True, stream=stream)
+
+        self.assertEqual(stream.getvalue(), "")
+        self.assertEqual(self.path.read_text(encoding="utf-8"), before)
+
+    def test_state_lock_reports_whether_it_locked(self):
+        with promo.state_lock(self.path) as locked:
+            self.assertTrue(locked)
+
+        with patch.object(promo, "_acquire_lock", return_value=False):
+            with promo.state_lock(self.path) as locked:
+                self.assertFalse(locked)
+
+
+class ConcurrentTests(PromoTestCase):
+    def spawn(self, barrier, success):
+        process = multiprocessing.get_context("spawn").Process(
+            target=_finish_in_child,
+            args=(str(self.path), success, barrier),
+        )
+        process.start()
+        return process
+
+    def test_concurrent_successes_are_all_counted(self):
+        context = multiprocessing.get_context("spawn")
+        self.write_state(success=4900)
+        workers = 4
+        barrier = context.Barrier(workers)
+        processes = [self.spawn(barrier, True) for _ in range(workers)]
+        for process in processes:
+            process.join(20)
+            self.assertEqual(process.exitcode, 0)
+
+        state = self.read_state()
+        self.assertEqual(state["success"], 4900 + workers)
+        self.assertEqual(state["asks"], 0)
+        self.assertIsNone(state["last_ask_at"])
+
+    def test_concurrent_runs_print_one_milestone_notice_only(self):
+        context = multiprocessing.get_context("spawn")
+        self.write_state(success=4998)
+        workers = 2
+        barrier = context.Barrier(workers)
+        processes = [self.spawn(barrier, True) for _ in range(workers)]
+        for process in processes:
+            process.join(20)
+            self.assertEqual(process.exitcode, 0)
+
+        state = self.read_state()
+        self.assertEqual(state["success"], 5000)
+        # Only the run that actually reaches 5000 may ask; the other is silent.
+        self.assertEqual(state["asks"], 1)
+        self.assertIsNotNone(state["last_ask_at"])
+
+    def test_concurrent_failures_do_not_print_a_notice(self):
+        context = multiprocessing.get_context("spawn")
+        self.write_state(success=5000)
+        workers = 2
+        barrier = context.Barrier(workers)
+        processes = [self.spawn(barrier, False) for _ in range(workers)]
+        for process in processes:
+            process.join(20)
+            self.assertEqual(process.exitcode, 0)
+
+        state = self.read_state()
+        self.assertEqual(state["failure"], 2)
+        self.assertEqual(state["asks"], 0)
+        self.assertIsNone(state["last_ask_at"])
 
 
 class RunWrapperTests(PromoTestCase):
@@ -218,6 +361,22 @@ class RunWrapperTests(PromoTestCase):
 
         self.assertEqual(code, 0)
         self.assertEqual(self.read_state()["success"], 1)
+
+    def test_failing_helper_exit_does_not_print_at_milestone(self):
+        self.write_state(success=4999)
+        stream = io.StringIO()
+
+        def failing():
+            raise SystemExit(7)
+
+        with patch.object(promo.sys, "stderr", stream):
+            with self.assertRaises(SystemExit):
+                promo.run(failing)
+
+        self.assertEqual(stream.getvalue(), "")
+        state = self.read_state()
+        self.assertEqual(state["failure"], 1)
+        self.assertEqual(state["success"], 4999)
 
 
 if __name__ == "__main__":
