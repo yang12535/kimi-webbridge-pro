@@ -56,7 +56,7 @@ Kimi WebBridge Pro 是一个独立的 Agent skill，通过本机 Kimi WebBridge 
 
 ### 1. 安装与自检
 
-daemon、浏览器客户端和本 skill 的安装步骤统一见 [setup.md](skill/references/setup.md)。其中列出了 Chrome 官方商店、官方离线包、Firefox 社区移植版和 crxsoso 第三方镜像，以及安装后自检和可选 Linux 登录自启动。
+daemon、浏览器客户端和本 skill 的安装步骤统一见 [setup.md](skill/references/setup.md)。其中列出了 Chrome 官方商店、官方离线包、实验性 Firefox 社区移植版和 crxsoso 第三方镜像，以及安装后自检和可选 Linux 登录自启动。
 
 ### 2. 调用
 

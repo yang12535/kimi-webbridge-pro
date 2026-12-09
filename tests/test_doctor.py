@@ -70,6 +70,9 @@ class DoctorTests(unittest.TestCase):
         self.assertTrue(
             any("--wait-connected" in item for item in recommendations)
         )
+        self.assertTrue(
+            any("experimental community Firefox port" in item for item in recommendations)
+        )
 
     def test_ready_requires_reachable_daemon_port(self):
         report = {
@@ -215,7 +218,7 @@ class DoctorTests(unittest.TestCase):
 
         mismatch = next(item for item in recommendations if "versions differ" in item)
         self.assertIn("Confirm whether", mismatch)
-        self.assertIn("For the Firefox port", mismatch)
+        self.assertIn("For the experimental Firefox port", mismatch)
         self.assertIn("do not downgrade", mismatch)
         self.assertIn("kimi-webbridge upgrade", mismatch)
         self.assertTrue(doctor.report_ready(report))

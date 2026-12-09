@@ -31,7 +31,7 @@ The official POSIX installer also installs the legacy `kimi-webbridge` skill by 
 
 ### Community and third-party channels
 
-- [Community Firefox port](https://addons.mozilla.org/zh-CN/firefox/addon/15640142a71c47e7a6a6): an independent community rewrite, not an official Moonshot AI release. Its 1.x protocol behind a 2.x daemon produces an expected version mismatch; do not downgrade the daemon only to silence that warning. `upload` and `cdp` are unavailable on this path.
+- [Community Firefox port](https://addons.mozilla.org/zh-CN/firefox/addon/15640142a71c47e7a6a6): **Experimental.** This independent community rewrite is not an official Moonshot AI release. Basic browser-control actions are expected to work, but this project does not yet guarantee full action compatibility or reconnect timing. Its 1.x protocol behind a 2.x daemon produces an expected version mismatch; do not downgrade the daemon only to silence that warning. `upload` and `cdp` are unavailable. `save_as_pdf` saves to Firefox's download folder, ignores `file_name` when choosing the saved filename, and returns no file path. `network` cannot return response bodies.
 - [crxsoso third-party Chrome extension mirror](https://www.crxsoso.com/webstore/detail/fldmhceldgbpfpkbgopacenieobmligc): a third-party download source, not an official or project-endorsed channel.
 
 Prefer official sources. Community ports and third-party mirrors are listed as available options, not security endorsements; check their provenance, requested permissions, and version before installation.
@@ -90,7 +90,7 @@ python3 scripts/doctor.py --wait-connected 20
 scripts/invoke.sh --session kimi-webbridge-pro-smoke --action list_tabs
 ```
 
-Proceed only when doctor reports `"ready": true`. If the extension has just started or the daemon has just restarted, retry with `--wait-connected 60`; the community Firefox port can take about 40 seconds to reconnect. For other failures, follow [operations.md](operations.md).
+Proceed only when doctor reports `"ready": true`. If the extension has just started or the daemon has just restarted, retry with `--wait-connected 60`; the experimental community Firefox port can take about 40 seconds to reconnect. For other failures, follow [operations.md](operations.md).
 
 `doctor.py` does not start the daemon or send browser actions unless explicitly asked. `--start` permits daemon startup, and `--probe` sends a real `list_tabs` command.
 

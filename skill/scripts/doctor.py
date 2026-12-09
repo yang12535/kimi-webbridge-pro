@@ -319,8 +319,8 @@ def build_recommendations(report):
     elif not status.get("extension_connected"):
         recommendations.append(
             "Open the browser and enable the Kimi WebBridge extension; rerun with --wait-connected 60 "
-            "before giving up. The community Firefox port can take about 40 s to reconnect after a daemon "
-            "start, and only one browser extension can hold the daemon slot at a time."
+            "before giving up. The experimental community Firefox port can take about 40 s to reconnect "
+            "after a daemon start, and only one browser extension can hold the daemon slot at a time."
         )
     else:
         if probe_failed(report):
@@ -352,10 +352,11 @@ def build_recommendations(report):
         if could_be_firefox_port(status):
             recommendations.append(
                 "The daemon and browser extension versions differ. Confirm whether this is an official Chrome "
-                "client or the community Firefox port before changing versions because they share this extension "
-                "origin. For official Chrome, run kimi-webbridge upgrade without a version while the extension "
-                "is connected, then retry version-sensitive actions such as upload once. For the Firefox port, "
-                "a 1.x extension behind a 2.x daemon is expected; do not downgrade only to silence it, and "
+                "client or the experimental community Firefox port before changing versions because they share "
+                "this extension origin. For official Chrome, run kimi-webbridge upgrade without a version while "
+                "the extension is connected, then retry version-sensitive actions such as upload once. For the "
+                "experimental Firefox port, a 1.x extension behind a 2.x daemon is expected; do not downgrade "
+                "only to silence it, and "
                 "upload/cdp are unavailable on that Firefox path."
             )
         else:
