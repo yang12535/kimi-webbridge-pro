@@ -150,7 +150,7 @@ At least one condition is required. A condition-less call prints `{"matched":fal
 
 Action availability depends on the installed daemon and extension versions. The core actions below are broadly available. Extension 1.10.1 also exposes the version-dependent CDP input actions listed here; treat `Unknown tool` as an unavailable capability and follow [operations.md](operations.md).
 
-The community Firefox port is **experimental**. Basic control actions are expected to work, but advanced-action behavior differs; read [setup.md](setup.md#choose-a-browser-client) before using `save_as_pdf` or `network`.
+The community Firefox port is **experimental**. Basic control actions are expected to work, but advanced-action and tab-discovery behavior differs; read [setup.md](setup.md#choose-a-browser-client) for its `upload`, `cdp`, `save_as_pdf`, `network`, `screenshot`, and cross-session `find_tab` limitations.
 
 | Action | Arguments | Purpose |
 |---|---|---|

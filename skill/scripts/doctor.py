@@ -34,6 +34,8 @@ def default_skills_dirs():
     home = Path.home()
     return [
         home / ".kimi-code" / "skills",
+        home / ".kimi" / "skills",
+        home / ".claude" / "skills",
         home / ".agents" / "skills",
         home / ".codex" / "skills",
     ]
@@ -83,14 +85,8 @@ def numeric_version(value):
 
 
 def could_be_firefox_port(status):
-    """Return whether status matches the shared Chrome/Firefox-port version signature."""
-    if status.get("extension_id") != SHARED_CHROME_ORIGIN_EXTENSION_ID:
-        return False
-    extension_version = numeric_version(status.get("extension_version"))
-    daemon_version = numeric_version(status.get("version") or status.get("daemon_version"))
-    if extension_version is None or daemon_version is None:
-        return False
-    return extension_version[0] < daemon_version[0]
+    """Return whether status has the ambiguous shared browser extension origin."""
+    return status.get("extension_id") == SHARED_CHROME_ORIGIN_EXTENSION_ID
 
 
 def parse_status_output(stdout):
@@ -350,14 +346,25 @@ def build_recommendations(report):
     versions_differ = daemon_version and extension_version and daemon_version != extension_version
     if status.get("version_mismatch") or versions_differ:
         if could_be_firefox_port(status):
+            if (
+                daemon_version is not None
+                and extension_version is not None
+                and extension_version[0] == 1
+                and daemon_version[0] == 2
+            ):
+                firefox_expectation = "a 1.x extension behind a 2.x daemon is expected"
+            else:
+                firefox_expectation = (
+                    "confirm whether the mismatch is expected for the connected releases"
+                )
             recommendations.append(
                 "The daemon and browser extension versions differ. Confirm whether this is an official Chrome "
-                "client or the experimental community Firefox port before changing versions because they share "
-                "this extension origin. For official Chrome, run kimi-webbridge upgrade without a version while "
-                "the extension is connected, then retry version-sensitive actions such as upload once. For the "
-                "experimental Firefox port, a 1.x extension behind a 2.x daemon is expected; do not downgrade "
-                "only to silence it, and "
-                "upload/cdp are unavailable on that Firefox path."
+                "client or the experimental community Firefox port before changing versions because this origin "
+                "alone cannot identify the browser. For official Chrome, run kimi-webbridge upgrade without a "
+                "version while the extension is connected, then retry version-sensitive actions such as upload "
+                "once. For the "
+                f"experimental Firefox port, {firefox_expectation}; do not downgrade "
+                "only to silence it, and upload/cdp are unavailable on that Firefox path."
             )
         else:
             recommendations.append(
@@ -371,7 +378,8 @@ def build_recommendations(report):
             recommendations.append(
                 "Both kimi-webbridge and kimi-webbridge-pro are installed in "
                 f"{conflict['skills_dir']}. Prefer the Pro skill for helper-driven workflows; "
-                "future daemon installs should use --no-skill unless the official skill is also needed."
+                "future daemon installs should use the official installer's no-skill option "
+                "(-NoSkill on Windows or --no-skill on POSIX) unless the official skill is also needed."
             )
         else:
             recommendations.append(

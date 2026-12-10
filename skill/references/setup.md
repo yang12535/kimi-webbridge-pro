@@ -9,7 +9,7 @@ Kimi WebBridge requires both the local daemon and one browser extension client. 
 Windows official installer:
 
 ```powershell
-irm https://cdn.kimi.com/webbridge/install.ps1 | iex
+iex "& { $(irm https://cdn.kimi.com/webbridge/install.ps1) } -NoSkill"
 ```
 
 POSIX official installer:
@@ -20,7 +20,7 @@ curl -fsSL https://cdn.kimi.com/webbridge/install.sh | bash -s -- --no-skill
 
 Run an installer only when the user asked to install or update WebBridge. Before executing a remote script, confirm its domain and source meet the user's security requirements.
 
-The official POSIX installer also installs the legacy `kimi-webbridge` skill by default. Use `--no-skill` when installing this Pro skill separately so two skills in the same skills root do not compete for selection. This does not remove an existing official skill; the user decides whether to keep it.
+The official installers also install the legacy `kimi-webbridge` skill by default. Use Windows `-NoSkill` or POSIX `--no-skill` when installing this Pro skill separately so two skills in the same skills root do not compete for selection. These options do not remove an existing official skill; the user decides whether to keep it.
 
 ## Choose a browser client
 
@@ -31,7 +31,11 @@ The official POSIX installer also installs the legacy `kimi-webbridge` skill by 
 
 ### Community and third-party channels
 
-- [Community Firefox port](https://addons.mozilla.org/zh-CN/firefox/addon/15640142a71c47e7a6a6): **Experimental.** This independent community rewrite is not an official Moonshot AI release. Basic browser-control actions are expected to work, but this project does not yet guarantee full action compatibility or reconnect timing. Its 1.x protocol behind a 2.x daemon produces an expected version mismatch; do not downgrade the daemon only to silence that warning. `upload` and `cdp` are unavailable. `save_as_pdf` saves to Firefox's download folder, ignores `file_name` when choosing the saved filename, and returns no file path. `network` cannot return response bodies.
+- [Community Firefox port](https://addons.mozilla.org/zh-CN/firefox/addon/15640142a71c47e7a6a6): **Experimental.** This independent community rewrite is not an official Moonshot AI release. Basic browser-control actions are expected to work, but this project does not yet guarantee full action compatibility or reconnect timing. Its 1.x protocol behind a 2.x daemon produces an expected version mismatch; do not downgrade the daemon only to silence that warning.
+  - `upload` and `cdp` are unavailable. `network` cannot return response bodies.
+  - In the tested Firefox-port 1.11.8 / daemon 2.0.39 pair, `save_as_pdf` fails because the daemon passes unsupported `pageSettings` properties (`printBGColors`, `printBGImages`, and `showHeaderFooter`). Do not assume a PDF was created unless the action succeeds and the file is verified.
+  - A different session may be unable to discover a background tab with `find_tab`, even by exact URL or hostname. Keep task-owned tabs in their original session.
+  - The port documents that `screenshot` briefly brings the target tab to the foreground and crops element captures from viewport screenshots.
 - [crxsoso third-party Chrome extension mirror](https://www.crxsoso.com/webstore/detail/fldmhceldgbpfpkbgopacenieobmligc): a third-party download source, not an official or project-endorsed channel.
 
 Prefer official sources. Community ports and third-party mirrors are listed as available options, not security endorsements; check their provenance, requested permissions, and version before installation.

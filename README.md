@@ -117,35 +117,45 @@ Kimi WebBridge daemon 和浏览器扩展是外部依赖，其自身的数据处�
 ```text
 kimi-webbridge-pro/
 ├── README.md
+├── changed.md
+├── LICENSE
 ├── .gitignore
 ├── .gitattributes
 ├── skill/
-    ├── SKILL.md
-    ├── agents/
-    │   └── openai.yaml       # 可选的 OpenAI/Codex UI 元数据
-    ├── examples/
-    │   ├── login_and_fill_form.md
-    │   ├── scroll_and_extract.md
-    │   ├── handle_popup.md
-    │   └── network_debug.md
-    ├── references/
-    │   ├── setup.md
-    │   ├── protocol.md
-    │   ├── operations.md
-    │   └── how-it-works.md
-    └── scripts/
-        ├── invoke.ps1
-        ├── invoke.sh
-        ├── install_linux_autostart.sh
-        ├── doctor.py
-        ├── screenshot.py
-        ├── snapshot.py
-        ├── wait_for.py
-        ├── webbridge_client.py
-        └── screenshot.ps1
+│   ├── SKILL.md
+│   ├── agents/
+│   │   └── openai.yaml       # 可选的 OpenAI/Codex UI 元数据
+│   ├── examples/
+│   │   ├── login_and_fill_form.md
+│   │   ├── scroll_and_extract.md
+│   │   ├── handle_popup.md
+│   │   └── network_debug.md
+│   ├── references/
+│   │   ├── setup.md
+│   │   ├── protocol.md
+│   │   ├── operations.md
+│   │   ├── terminal.md
+│   │   └── how-it-works.md
+│   └── scripts/
+│       ├── invoke.ps1
+│       ├── invoke.sh
+│       ├── install_linux_autostart.sh
+│       ├── artifact.py
+│       ├── doctor.py
+│       ├── guacamole_keys.py
+│       ├── screenshot.py
+│       ├── screenshot.ps1
+│       ├── snapshot.py
+│       ├── terminal.py
+│       ├── wait_for.py
+│       └── webbridge_client.py
 └── tests/
+    ├── test_artifact.py
     ├── test_doctor.py
+    ├── test_guacamole_keys.py
+    ├── test_mock_daemon.py
     ├── test_snapshot.py
+    ├── test_terminal.py
     └── test_wait_for.py
 ```
 
