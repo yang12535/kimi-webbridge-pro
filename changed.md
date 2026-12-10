@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## v1.2.1 - 2026-12-11
+
+### Changed
+
+- Centralized daemon, browser-client, Pro skill installation, and post-install verification guidance in `setup.md`; clarified shared-origin readiness and the experimental Firefox port.
+
 ### Fixed
 
 - Treat every version mismatch with the shared browser extension origin as ambiguous instead of limiting Firefox cautions to older-major extension signatures. Only the verified 1.x-extension/2.x-daemon pair is described as specifically expected; official Chrome Store clients retain the normal alignment path.
