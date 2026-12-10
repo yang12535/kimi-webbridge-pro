@@ -19,6 +19,24 @@ ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = ROOT / "skill" / "scripts"
 
 
+def powershell_console_encoding(code_page=None, fallback_code_page=None):
+    """Match native PowerShell output, which follows the console code page."""
+    if code_page is None:
+        if os.name != "nt":
+            return "utf-8"
+        import ctypes
+
+        code_page = ctypes.windll.kernel32.GetConsoleOutputCP()
+        fallback_code_page = ctypes.windll.kernel32.GetACP()
+    if code_page == 0:
+        code_page = fallback_code_page or 65001
+    if code_page == 65001:
+        return "utf-8"
+    if code_page == 54936:
+        return "gb18030"
+    return f"cp{code_page}"
+
+
 class MockDaemonHandler(BaseHTTPRequestHandler):
     def do_POST(self):
         if self.path != "/command":
@@ -124,6 +142,7 @@ class MockDaemonCliTests(unittest.TestCase):
         input_text=None,
         env_extra=None,
         cwd=None,
+        encoding="utf-8",
     ):
         env = os.environ.copy()
         env.setdefault("PYTHONIOENCODING", "utf-8")
@@ -134,7 +153,7 @@ class MockDaemonCliTests(unittest.TestCase):
             check=False,
             capture_output=True,
             text=True,
-            encoding="utf-8",
+            encoding=encoding,
             errors="replace",
             env=env,
             timeout=timeout,
@@ -237,7 +256,16 @@ exec bash "$script" "${argv[@]}"
             *args,
             expected=expected,
             timeout=timeout,
+            encoding=powershell_console_encoding(),
         )
+
+    def test_powershell_console_encoding_matches_windows_code_page(self):
+        self.assertEqual(powershell_console_encoding(0, 65001), "utf-8")
+        self.assertEqual(powershell_console_encoding(0, 936), "cp936")
+        self.assertEqual(powershell_console_encoding(65001), "utf-8")
+        self.assertEqual(powershell_console_encoding(936), "cp936")
+        self.assertEqual(powershell_console_encoding(1252), "cp1252")
+        self.assertEqual(powershell_console_encoding(54936), "gb18030")
 
     def test_invoke_sh_posts_to_mock_daemon(self):
         result = self.run_bash_cli(

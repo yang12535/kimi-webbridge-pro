@@ -152,6 +152,22 @@ class DoctorTests(unittest.TestCase):
         self.assertTrue(any("--start --wait-connected 20" in item for item in recommendations))
         self.assertTrue(any("Try doctor.py --start first" in item for item in recommendations))
 
+    def test_default_skills_dirs_cover_kimi_and_claude_homes(self):
+        home = Path("home")
+        with patch.object(doctor.Path, "home", return_value=home):
+            roots = doctor.default_skills_dirs()
+
+        self.assertEqual(
+            roots,
+            [
+                home / ".kimi-code" / "skills",
+                home / ".kimi" / "skills",
+                home / ".claude" / "skills",
+                home / ".agents" / "skills",
+                home / ".codex" / "skills",
+            ],
+        )
+
     def test_skill_conflict_requires_both_skills_in_same_root(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -164,6 +180,16 @@ class DoctorTests(unittest.TestCase):
 
         self.assertEqual(len(conflicts), 1)
         self.assertEqual(conflicts[0]["skills_dir"], str(root))
+        report = {
+            "binary": {"exists": True},
+            "status": {"running": True, "extension_connected": True},
+            "port_open": True,
+            "skill_conflicts": conflicts,
+        }
+        recommendations = doctor.build_recommendations(report)
+        conflict_warning = next(item for item in recommendations if "Both kimi-webbridge" in item)
+        self.assertIn("-NoSkill on Windows", conflict_warning)
+        self.assertIn("--no-skill on POSIX", conflict_warning)
 
     def test_skills_in_different_roots_get_conditional_conflict_warning(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -199,7 +225,7 @@ class DoctorTests(unittest.TestCase):
         self.assertTrue(any("kimi-webbridge upgrade" in item for item in recommendations))
         self.assertTrue(doctor.report_ready(report))
 
-    def test_shared_origin_mismatch_offers_firefox_specific_advice(self):
+    def test_shared_origin_mismatch_asks_for_browser_confirmation(self):
         report = {
             "binary": {"exists": True},
             "status": {
@@ -219,17 +245,19 @@ class DoctorTests(unittest.TestCase):
         mismatch = next(item for item in recommendations if "versions differ" in item)
         self.assertIn("Confirm whether", mismatch)
         self.assertIn("For the experimental Firefox port", mismatch)
+        self.assertIn("a 1.x extension behind a 2.x daemon is expected", mismatch)
         self.assertIn("do not downgrade", mismatch)
-        self.assertIn("kimi-webbridge upgrade", mismatch)
+        self.assertIn("upload/cdp are unavailable", mismatch)
+        self.assertIn("kimi-webbridge upgrade without a version", mismatch)
         self.assertTrue(doctor.report_ready(report))
 
-    def test_official_chrome_with_shared_origin_keeps_alignment_advice(self):
+    def test_official_chrome_store_mismatch_keeps_plain_alignment_advice(self):
         report = {
             "binary": {"exists": True},
             "status": {
                 "running": True,
                 "extension_connected": True,
-                "extension_id": doctor.SHARED_CHROME_ORIGIN_EXTENSION_ID,
+                "extension_id": doctor.STORE_EXTENSION_ID,
                 "version": "v2.0.39",
                 "extension_version": "1.11.8",
                 "version_mismatch": {"daemon": "v2.0.39", "extension": "1.11.8"},
@@ -241,10 +269,39 @@ class DoctorTests(unittest.TestCase):
         recommendations = doctor.build_recommendations(report)
 
         mismatch = next(item for item in recommendations if "versions differ" in item)
-        self.assertIn("Confirm whether", mismatch)
-        self.assertIn("For official Chrome", mismatch)
-        self.assertIn("kimi-webbridge upgrade", mismatch)
+        self.assertNotIn("Confirm whether", mismatch)
+        self.assertNotIn("For the experimental Firefox port", mismatch)
+        self.assertIn("kimi-webbridge upgrade without a version", mismatch)
         self.assertTrue(doctor.report_ready(report))
+
+    def test_all_shared_origin_mismatches_keep_firefox_caution(self):
+        for extension, daemon in (
+            ("1.9.10", "1.10.0"),
+            ("0.9.0", "3.0.0"),
+            ("unknown", "unknown"),
+        ):
+            with self.subTest(extension=extension, daemon=daemon):
+                report = {
+                    "binary": {"exists": True},
+                    "status": {
+                        "running": True,
+                        "extension_connected": True,
+                        "extension_id": doctor.SHARED_CHROME_ORIGIN_EXTENSION_ID,
+                        "version": daemon,
+                        "extension_version": extension,
+                        "version_mismatch": {"daemon": daemon, "extension": extension},
+                    },
+                    "pid_file": {"exists": False},
+                    "port_open": True,
+                }
+
+                recommendations = doctor.build_recommendations(report)
+
+                mismatch = next(item for item in recommendations if "versions differ" in item)
+                self.assertIn("Confirm whether", mismatch)
+                self.assertIn("do not downgrade", mismatch)
+                self.assertIn("confirm whether the mismatch is expected", mismatch)
+                self.assertNotIn("a 1.x extension behind a 2.x daemon", mismatch)
 
     def test_matching_firefox_port_version_gets_no_mismatch_hint(self):
         report = {

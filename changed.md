@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+## v1.2.1 - 2026-12-11
+
+### Changed
+
+- Centralized daemon, browser-client, Pro skill installation, and post-install verification guidance in `setup.md`; clarified shared-origin readiness and the experimental Firefox port.
+
+### Fixed
+
+- Treat every version mismatch with the shared browser extension origin as ambiguous instead of limiting Firefox cautions to older-major extension signatures. Only the verified 1.x-extension/2.x-daemon pair is described as specifically expected; official Chrome Store clients retain the normal alignment path.
+- Scan `.claude/skills` and `.kimi/skills` for official/Pro coexistence in addition to the existing known agent roots.
+- Use the official Windows installer's `-NoSkill` option when Pro is installed separately, matching the existing POSIX `--no-skill` guidance.
+- Correct the experimental Firefox limitations from live 1.11.8/daemon 2.0.39 evidence: `save_as_pdf` currently fails on unsupported `pageSettings`; document background-tab discovery and screenshot focus/cropping behavior.
+- Completed the README project-structure tree and linked Firefox advanced-action limitations from the protocol reference.
+
+### Validation
+
+- Decode native PowerShell test output using the active Windows console code page, including detached-console ANSI fallback and GB18030, while leaving Python/Bash helper decoding as UTF-8.
+- Added regressions for shared-origin same-major/malformed mismatches, distinct Chrome Store status, additional skill roots, and Windows console encoding; exercised CP936, CP54936, UTF-8, and detached-console scenarios.
+
 ## v1.1.0 - 2026-09-05
 
 ### Added
