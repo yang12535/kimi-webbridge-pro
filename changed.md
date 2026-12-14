@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Discover existing browser tabs and attach by ID or exact URL with `tabs.py`. Fall back to session discovery on legacy runtimes and verify the selected page.
+- Add native text and ARIA chunks, frame reads, focused snapshots and native waits alongside existing snapshot and polling modes.
+- Gate lifecycle commands on the connected runtime's capabilities. Require force and a work ID to finish a segment, and report stale or partial results as failures.
+
+### Validation
+
+- Tested in isolated Linux Chrome for Testing 159 profiles with local fixture pages and unpacked extensions pointed at a separate daemon port. The 1.11.6 daemon and extension used session-only discovery and verified foreground selection. The 2.0.28 daemon with either 2.0.28 or 2.0.41 extensions supported cross-session background attachment, native waits, frame text and ARIA chunks without lifecycle support.
+- With both components at 2.0.41, a cleanup trial closed one temporary tab and preserved the original user tab, deliverable and handoff. A separate trial confirmed that another session borrowing a task tab does not prevent the original owner from closing it.
+- Tested Bash and PowerShell 7 on Linux. Native Windows and the community Firefox port were outside this validation run.
+
 ## v1.2.1 - 2026-12-11
 
 ### Changed

@@ -5,7 +5,7 @@ import json
 import math
 import time
 
-from webbridge_client import configure_utf8_output, post_command
+from webbridge_client import UnsupportedAction, configure_utf8_output, post_command
 
 
 def positive_float(value):
@@ -38,7 +38,20 @@ def parse_args():
         default="http://127.0.0.1:10086",
         help="WebBridge daemon URL",
     )
-    return parser.parse_args()
+    native = parser.add_mutually_exclusive_group()
+    native.add_argument("--selector", help="Native wait for a CSS selector")
+    native.add_argument("--text", help="Native text wait (case-insensitive)")
+    native.add_argument("--text-gone", help="Native wait for text to disappear")
+    native.add_argument("--frame", help="Native wait for an embedded document, e.g. any")
+    args = parser.parse_args()
+    args.native = {k: getattr(args, k) for k in ("selector", "text", "text_gone", "frame")
+                   if getattr(args, k) is not None}
+    if args.native:
+        if args.url_contains or args.title_contains or args.text_contains:
+            parser.error("native waits cannot be combined with snapshot polling")
+        if not 0.5 <= args.timeout <= 60 or not all(v.strip() for v in args.native.values()):
+            parser.error("native waits require a nonempty condition and timeout of 0.5 to 60 seconds")
+    return args
 
 
 def iter_names(nodes):
@@ -78,9 +91,31 @@ def sleep_until_deadline(deadline, interval):
     return True
 
 
+def native_wait(args):
+    payload = {**args.native, "timeout_ms": round(args.timeout * 1000)}
+    try:
+        reply = post_command("wait", payload, args.session, args.daemon_url, args.timeout + 5)
+    except UnsupportedAction as error:
+        raise SystemExit("Native wait unavailable. Use snapshot polling for URL, title or text.") from error
+    except RuntimeError as error:
+        raise SystemExit(str(error)) from error
+    data = reply.get("data")
+    if not isinstance(data, dict):
+        raise SystemExit("Invalid wait response.")
+    matched = (
+        reply.get("ok") is True and data.get("ok") is True
+        and not data.get("timedOut") and data.get("matched") == next(iter(args.native))
+    )
+    print(json.dumps({"matched": matched, "data": data}, ensure_ascii=False))
+    if not matched:
+        raise SystemExit(1)
+
+
 def main():
     configure_utf8_output()
     args = parse_args()
+    if args.native:
+        return native_wait(args)
     if not any((args.url_contains, args.title_contains, args.text_contains)):
         print(
             json.dumps(
@@ -88,7 +123,7 @@ def main():
                     "matched": False,
                     "error": {
                         "code": "condition_required",
-                        "message": "Specify --url-contains, --title-contains, or --text-contains.",
+                        "message": "Specify a polling condition or one native wait condition. See --help.",
                     },
                 },
                 ensure_ascii=False,

@@ -3,7 +3,7 @@
 Use this pattern for articles, long documentation pages, and pages where compact snapshots omit important static text.
 
 1. Start with `snapshot.py --auto`.
-2. If the result is compact but the task needs article/body text, rerun:
+2. For article text, use `snapshot.py --session article-task --mode text --max-chars 3000`. If partial, pass the returned `nextStart` via `--start` as needed. On older clients, use file mode:
 
    ```powershell
    py -3 scripts\snapshot.py --session "article-task" --mode file

@@ -43,6 +43,9 @@ Kimi WebBridge Pro 是一个独立的 Agent skill，通过本机 Kimi WebBridge 
 | Windows 原生 helper | 使用 PowerShell 对象构造 UTF-8 JSON，避免命令行转义问题 |
 | UTF-8 复杂参数 | PowerShell 支持 JSON 文件；Bash 还可从 stdin 直接读取中文、emoji 和嵌套参数 |
 | Bash 调用 helper | 无 `jq` 依赖，支持从 UTF-8 文件或 stdin 读取中文和复杂参数 |
+| 已有标签页 | `tabs.py` 按域名、完整 URL 或窗口活动状态筛选，按 ID 接管后台页。旧版自动缩小到会话范围 |
+| 原生页面读取 | 支持页面搜索、ARIA 分段快照、正文续读和 iframe 文本读取 |
+| 任务清理 | 仅在双方声明支持时区分临时页、交付页和等待用户操作的页面 |
 | Snapshot 控制 | 支持自动策略、精简 UI 摘要，或把完整快照写入临时文件 |
 | Doctor 自检 | 检查 daemon binary、status、端口、PID 文件和扩展连接，可短轮询等待连接，并输出 JSON reason |
 | 跨平台截图 | 支持共享路径、内联 base64 和跨文件系统整页重拍。原始截图、元素裁剪和 PDF 可用[文件接收工具](skill/references/protocol.md#transferring-an-existing-file)传输 |
@@ -146,6 +149,7 @@ kimi-webbridge-pro/
 │       ├── screenshot.py
 │       ├── screenshot.ps1
 │       ├── snapshot.py
+│       ├── tabs.py
 │       ├── terminal.py
 │       ├── wait_for.py
 │       └── webbridge_client.py
@@ -156,7 +160,8 @@ kimi-webbridge-pro/
     ├── test_mock_daemon.py
     ├── test_snapshot.py
     ├── test_terminal.py
-    └── test_wait_for.py
+    ├── test_wait_for.py
+    └── test_webbridge_compat.py
 ```
 
 - `SKILL.md`：Agent 正常执行时读取的操作手册
@@ -207,7 +212,28 @@ Bash 调用：
   --action list_tabs
 ```
 
-大型页面快照：
+### 接管已经打开的标签页
+
+在仓库根目录执行以下命令。Windows 可将 `python3` 换为 `py -3`。把域名和示例 ID 换成实际值。
+
+```bash
+python3 skill/scripts/tabs.py list --session demo --host example.com
+python3 skill/scripts/tabs.py attach --session demo --tab-id 42
+python3 skill/scripts/snapshot.py --session demo --auto
+```
+
+只想看各窗口当前页时用 `list --active`。筛选在本地完成，预览省略查询串和片段。已知完整网址可直接用 `attach --url https://example.com/path`。遇到重复网址时按 ID 选择，操作前核对快照。接管不会主动切换前台窗口。
+
+| 运行环境 | 处理方式 |
+|---|---|
+| 支持全局列表和 ID 接管 | `scope:browser`，可选择其他窗口的后台页 |
+| 旧版不支持全局列表 | `scope:session`，只列当前会话。完整网址可尝试匹配会话或前台页，无法保证接管后台页 |
+| 原生读取或等待不可用 | 继续用原有 `--auto`、`--mode file` 和 `--text-contains`，不自动替换语义不同的条件 |
+| 未声明 `capabilities.tab_lifecycle:1` | 保留页面，禁用 `mark_tab` 和 `finish_browser_work`，不自动批量关闭 |
+
+支持新版协议时，`snapshot.py --mode text` 可按 `nextStart` 续读正文，`--mode aria` 可按 `next_cursor` 续读快照。原生等待可用 `wait_for.py --session demo --selector '#results'`。详见[协议说明](skill/references/protocol.md#existing-tabs)和[清理规则](skill/references/protocol.md#closing-sessions-safely)。
+
+### 大型页面快照
 
 Windows：
 
@@ -260,9 +286,9 @@ py -3 -m unittest discover -s tests -v
 - PowerShell helper 目前以 Windows 为主；协议本身可在其他平台通过 HTTP 调用
 - Python helpers 需要 Python 3；Bash helper 需要 Bash、curl 和 Python 3（用于 UTF-8/BOM 与 JSON object 预校验）
 - 合成点击和输入无法满足要求 `event.isTrusted` 的网站
-- 顶层页面操作不能直接访问跨域 iframe 内容
+- 支持新协议时可按 frame 句柄读取嵌入文档文本，顶层页面的点击和填写仍不能直接操作 iframe 内元素
 - 浏览器可能拦截站点尝试打开的弹窗或新标签页
-- `find_tab` 选择的是 WebBridge session 内的目标，不保证切换浏览器可见焦点；独立标签页应使用独立 session
+- `find_tab` 可能只匹配域名并忽略路径。同域多页优先按 `tabId` 接管
 - `find_tab active:true` 不能配合 `https://*/*` 可靠发现未知的当前标签页；应提供已知 URL/域名并核对快照
 - `fill` 对 `contenteditable` 仍是纯文本替换，不提供粗体、斜体或范围级富文本语义
 - 已检查的扩展 1.11.6 仍可能因选择错误的原生 setter 而无法填写 framework-controlled textarea；根修复在上游，受限 fallback 见 `protocol.md`

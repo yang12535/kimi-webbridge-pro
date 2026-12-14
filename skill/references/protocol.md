@@ -13,7 +13,7 @@ Use `POST http://127.0.0.1:10086/command` with JSON:
 }
 ```
 
-Keep `session` at the top level. Reuse one session name per controlled tab; use a different session for each independent tab or side workstream.
+Keep `session` at the top level. Keep one session per task. Current-tab selection is shared. Serialize implicit actions or use separate sessions for independent work. Explicit per-page `tabId` targeting requires `tab_id_arg:true` from `/status`.
 
 ## Helper scripts
 
@@ -97,6 +97,21 @@ python3 scripts/snapshot.py --session demo --mode file --output ./snapshot.json 
 On Windows, prefer `py -3` or `py`; do not assume a `python3` command exists.
 The Python helpers configure UTF-8 stdout themselves. If an older shell still renders mojibake, use `--mode file` and read the UTF-8 file instead.
 
+### Native page reads
+
+```bash
+scripts/invoke.sh --session demo --action find --args-json '{"query":"Settings"}'
+python3 scripts/snapshot.py --session demo --ref @e1 --auto
+python3 scripts/snapshot.py --session demo --mode aria --max-chars 3000
+python3 scripts/snapshot.py --session demo --mode text --max-chars 3000
+```
+
+- Use an observed ref from `data.matches` or the tree. Refresh refs after navigation. Avoid assuming old extensions honor `ref`.
+- Both chunk modes print the JSON envelope, defaulting to 4,000 characters (1–60,000). With ARIA, concatenate `data.tree_text` exactly. When truncated, use `--cursor NEXT_CURSOR` from `next_cursor` without `--ref`. Restart on cursor expiry.
+- Text mode calls `read_page`. Check `complete` and `note`. If partial, pass `nextStart` to `--start` for the next scan. Dynamic content may move. Stop when you have the needed text.
+- For embedded text, use a frame handle from the current snapshot, e.g. `--mode text --frame '#f1'`. Keep the frame on subsequent chunks. The helper rejects replies missing the requested frame echo. Top-level DOM actions cannot target frame contents.
+- On unsupported native reads, use a regular compact or file snapshot for the main page. Never substitute main-page text for a frame.
+
 Use the cross-platform screenshot helper:
 
 ```powershell
@@ -144,6 +159,8 @@ python3 scripts/wait_for.py --session demo \
 | `--text-contains` | Accessibility tree text contains the value. |
 | `--visible-text` | Alias for `--text-contains`; prefer `--text-contains` in docs. |
 
+These snapshot conditions are combined with AND and retain their existing case-sensitive matching. Alternatively specify **one** native condition (`--selector`, `--text`, `--text-gone` or `--frame any`) and a 0.5–60 second timeout. Native text matching ignores case and normalizes whitespace. The helper exits 1 for a timeout even when the HTTP call succeeded. Check `data.observation`. On unsupported clients, use polling only for equivalent conditions. A selector or frame match cannot be inferred from an unrelated text match.
+
 At least one condition is required. A condition-less call prints `{"matched":false,"error":{"code":"condition_required",...}}` on stdout and exits 2; it is not a generic sleep or page-settle command.
 
 ## Actions
@@ -154,10 +171,15 @@ The community Firefox port is **experimental**. Basic control actions are expect
 
 | Action | Arguments | Purpose |
 |---|---|---|
-| `navigate` | `url`, `newTab`, optional `group_title` | Navigate the selected tab or create a task-owned tab. Helpers allow 45s by default so the daemon's roughly 30s load error can arrive intact. |
-| `find_tab` | `url`, optional `active` | Select an existing matching tab for the session. URL matching varies by extension version; see below. |
-| `list_tabs` | none | Inspect tabs associated with the session. It cannot enumerate every browser tab; use `find_tab` for discovery. |
-| `snapshot` | none | Read URL, title, accessibility tree, and `@e` refs. |
+| `navigate` | `url`, `newTab`, optional `group_title` | Use `newTab:true` for a task page. With lifecycle, an omitted target opens a new page and `newTab:false` can reuse a task page. Helpers allow 45s by default. |
+| `list_browser_tabs` | none | All tabs visible to the connection across windows. Prefer filtered helper output. |
+| `attach_tab` | integer `tabId` | Select a specific existing tab without focusing it. Reattaching an owned tab preserves ownership. |
+| `find_tab` | `url`, optional `active` | Match this session by host, or borrow the foreground page with `active:true`. |
+| `list_tabs` | none | Session inventory, ownership (`borrowed` when present) and current `workId` when available. |
+| `snapshot` | optional `ref`, `format:"aria"`, `max_chars`, `cursor` | Tree and refs, or a chunk of accessibility text. |
+| `find` | `query` | Search page text for matching refs. |
+| `read_page` | optional `max_chars`, `start`, `frame` | Read document text. |
+| `wait` | `text`, `text_gone`, `selector` or `frame`, optional `timeout_ms` | Raw text and selector conditions use OR. Inspect nested `timedOut`. |
 | `click` | `selector` | Click an `@e` ref or CSS selector. |
 | `fill` | `selector`, `value` | Replace plain text in inputs, textareas, or contenteditable editors; rich-text markup is not preserved. |
 | `mouse_click` | `selector` | Use CDP mouse events on an `@e` ref or CSS selector; version-dependent. |
@@ -170,7 +192,22 @@ The community Firefox port is **experimental**. Basic control actions are expect
 | `upload` | `selector`, `files` | Upload confirmed local files. |
 | `save_as_pdf` | optional print settings and `file_name` | Render the current page as a PDF. |
 | `close_tab` | none | Close the selected task-owned tab. |
-| `close_session` | none | Close all tabs associated with the session. Use only when every tab is task-owned. |
+| `mark_tab` | `keep` (`deliverable` or `handoff`), optional `tabId` | Retain a managed page. Requires lifecycle support. |
+| `finish_browser_work` | `workId`, optional `keep_group:true` | Finish one segment. Requires lifecycle support and force. |
+| `close_session` | optional `mode:"explicit"` with lifecycle support | Explicit batch closure only. Verify ownership first. |
+
+### Existing tabs
+
+Use `tabs.py list --session demo --host example.com` before selecting an ID. The helper filters locally after the browser returns its inventory. It prints 20 previews by default. Narrow with `--active`, `--url`, `--tab-id`, `--limit` or `--offset`. An active tab is relative to its window. Titles and URL paths may be sensitive. Avoid unrelated results and never reconstruct exact URLs from previews.
+
+Use `tabs.py attach --session demo --tab-id 42` or `--url https://example.com/path`. Supplying both checks both values. The helper verifies the returned ID and URL against discovery. If that check fails, the session cursor may already have moved. Stop and reselect before any further interaction.
+
+| Runtime response | Behavior |
+|---|---|
+| Browser inventory succeeds | `scope:browser`. Require exactly one match. No fallback for missing, duplicate or stale targets. |
+| Explicit unknown list action or legacy empty-session binding error | `scope:session`. Use `list_tabs` and an exact URL for legacy selection. If absent there, try the known foreground page via `active:true`. |
+| Unsupported `attach_tab` | Permit verified `find_tab` only for a URL request. Never turn an ID request into a host guess. |
+| Timeout, access denied, disconnect or invalid response | Stop. Check readiness. Never open or close tabs as recovery. |
 
 ### `find_tab` URL matching
 
@@ -243,9 +280,9 @@ The community Firefox port is **experimental**. Basic control actions are expect
 
 ## Tab and popup behavior
 
-- `find_tab active:true` prefers the currently active matching browser tab; it does not mean "activate this result."
+- On current builds `find_tab active:true` requires a matching foreground page and never brings it forward. Older builds may behave differently.
 - `find_tab` requires `url`. Do not use `https://*/*` or another broad wildcard to discover an unknown current tab: affected extension versions may fall back to the first matching tab instead of the active tab.
-- Use a known, narrow URL pattern and verify URL/title. If the current URL or hostname is unknown, ask for it or use a dedicated current-tab API supplied by the host agent.
+- Use `tabs.py list --active` for current-tab discovery. Verify URL/title and resolve any window ambiguity before acting.
 - When `cdp` is available, `{"method":"Page.bringToFront","params":{}}` can request visible activation after `find_tab`; verify the resulting snapshot and do not claim activation if the action is unavailable or fails.
 - Keep independent tabs in independent sessions. Do not rely on repeated `find_tab` calls in one multi-tab session to switch subsequent actions reliably.
 - A click may open a background tab without changing the visible page.
@@ -271,7 +308,25 @@ Before `upload`, verify the user-confirmed absolute paths and inspect only enoug
 
 ## Closing sessions safely
 
-The invoke helpers require an explicit force flag for `close_session`:
+Read `/status` at task start and after reconnect. Both invoke helpers check for integer `capabilities.tab_lifecycle:1` before sending either new action. A version number or a returned `workId` alone is insufficient.
+
+1. Capture the segment's `workId` from a command or `list_tabs`. Record findings and source URLs. Finish only after all work on these tabs has settled, including work in other sessions. Borrowing a task tab from another session does not protect it from cleanup by its original owner.
+2. Mark task pages to preserve. Use `deliverable` for a live result or `handoff` before a manual step. Check `managed`. Already borrowed tabs need no mark.
+3. On successful completion, use the same session and recorded ID. Pass `keep_group:true` only if the user wants the whole group retained.
+
+```bash
+scripts/invoke.sh --session demo --action mark_tab --args-json '{"tabId":42,"keep":"deliverable"}'
+scripts/invoke.sh --session demo --action finish_browser_work --force --args-json '{"workId":"REPLACE_WITH_OBSERVED_ID"}'
+```
+
+```powershell
+& scripts\invoke.ps1 -Session demo -Action mark_tab -ActionArgs @{tabId=42; keep="handoff"}
+& scripts\invoke.ps1 -Session demo -Action finish_browser_work -Force -ActionArgs @{workId="REPLACE_WITH_OBSERVED_ID"}
+```
+
+Check actual `closedTabIds`, `releasedTabIds`, `handoffTabIds` and `remainingTabIds`. A handoff can remain open. The helpers fail on `stale:true` or nonempty `failedTabs`. Never retry with a newer ID to close an older segment. On error, interruption or absent capability, leave pages open for recovery. Do not silently fall back to batch closure.
+
+For an explicit request to close remaining temporary pages, use `close_session` with `{"mode":"explicit"}` on lifecycle builds. On legacy runtimes verify all session pages are task-owned before using the following commands. When uncertain, leave the pages open.
 
 ```powershell
 & scripts\invoke.ps1 -Session demo -Action close_session -Force
@@ -281,7 +336,7 @@ The invoke helpers require an explicit force flag for `close_session`:
 scripts/invoke.sh --session demo --action close_session --force
 ```
 
-Before forcing the close, call `list_tabs` and verify that every listed tab was created for the task. Prefer `close_tab` when ownership is mixed or uncertain.
+Always verify ownership with `list_tabs`. Even on modern runtimes, `close_tab` can close a borrowed page. Use it for a user page only at the user’s explicit request.
 
 ## Local web app smoke-test recipe
 

@@ -11,7 +11,7 @@ Use this pattern after clicking a link or button that appears to do nothing.
    & scripts\invoke.ps1 -Session "popup-task" -Action "list_tabs"
    ```
 
-5. If a new destination tab exists, use `find_tab` to select it for the session.
+5. If a new destination tab exists, call `attach_tab` with its observed `tabId`. On legacy clients, use a narrow `find_tab` and verify the returned URL before continuing.
 6. If no tab appears, the browser may have blocked a popup or new window. Ask the user to allow popups for that site, then retry once.
 7. If the clicked element is a link, recover its real `href` with bounded `evaluate`, then call `navigate` directly.
 
