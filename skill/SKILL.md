@@ -21,21 +21,22 @@ Project source and issue tracker: https://github.com/yang12535/kimi-webbridge-pr
    ```
 
    Proceed only when the report has `"ready": true`. For installation or a missing browser client, read [setup.md](references/setup.md); for runtime failures, read [operations.md](references/operations.md).
-2. Assign one stable `session` name for each controlled tab or independent workstream.
-3. Use `find_tab` for user-owned existing tabs, or `navigate` with `newTab:true` for task-owned tabs.
+2. Use one stable session per task. Keep independently controlled tabs in separate sessions when actions depend on a shared current tab.
+3. For existing pages, start with [tabs.py](scripts/tabs.py). For a new task page, explicitly use `navigate` with `newTab:true`.
 
 ## Quick decision tree
 
-- Need the user's existing login state? Use `find_tab` with a known URL or hostname, then take a snapshot and verify URL/title before acting.
-- `find_tab` needs a host or an exact URL, not a match pattern: `http://192.0.2.10:9191/*` can match nothing, while `192.0.2.10` or the exact URL works.
-- User says only "current tab" and gives no URL or hostname? Do not guess with a broad wildcard; ask for the URL/domain or use a dedicated current-tab API when the host agent provides one.
+- Existing page? Run `python3 scripts/tabs.py list --session demo --host example.com` and select the matching tab with `python3 scripts/tabs.py attach --session demo --tab-id 42`. Replace all examples with observed IDs. Verify URL/title with a fresh snapshot before acting.
+- User means their current page? Filter with `--active`. Each window can have an active tab. If several match, ask which one. Avoid broad URL wildcards.
+- `scope:session`? Browser-wide discovery is unavailable. Try `tabs.py attach --session demo --url https://example.com/path` with a known exact URL. A background tab may be unreachable. Never open a substitute for unsaved state.
 - Need a side tab for a lookup or analysis? Give it a different session so it cannot displace the original tab's session selection.
 - Need an isolated tab you can close later? Use `navigate` with `newTab:true`.
 - **Experimental, without long-running stability testing or a stability guarantee.** Using a ttyd/xterm.js terminal or an EVE HTML5 console? Bind its own session and use [terminal.py](scripts/terminal.py). Start with `read --session SESSION --url EXACT_URL`. See [terminal controls](references/terminal.md) for echo-checked input, output matching, and the canvas workflow.
 - For screenshots, use `screenshot.py --output PATH`. To move an existing screenshot, PDF or other file between filesystems, use [the base64 receiver](references/protocol.md#transferring-an-existing-file). Only the output path belongs in the transcript.
 - Page size is unknown? Start with `snapshot.py --auto`.
 - Need controls only? Use `snapshot.py --mode compact`.
-- Need article text, long static content, or Chinese text extraction? Use `snapshot.py --mode file` and read only the relevant file sections.
+- Need text? Use `snapshot.py --mode text` for document text or `--mode aria` for the accessibility tree. For large pages, use `find` with `query`, then `snapshot.py --ref @e1` with a returned ref. On older builds use `--mode file` and read relevant sections only.
+- Need a native condition? Use `wait_for.py --session demo --selector '#results'`, `--text`, `--text-gone` or `--frame any`. For older builds or combined conditions use the existing snapshot polling flags below.
 - Sending Chinese, nested JSON, or quote-heavy arguments from Bash? Use `--args-stdin`; keep `--args-file` for an existing or reusable payload.
 - After `navigate` or a click that should change state? Run a conditioned wait such as `python3 scripts/wait_for.py --session research --url-contains example.com --timeout 15`, then take a fresh snapshot and inspect URL/title.
 - Click appears unchanged? Check `list_tabs`, popup blocking, then recover the real link with bounded `evaluate`.
@@ -46,10 +47,14 @@ Use this as the minimum dashboard. Read [protocol.md](references/protocol.md) fo
 
 | Action | Use when |
 |---|---|
-| `navigate` | Open a URL in the selected tab, or create a task-owned tab with `newTab:true`. |
-| `find_tab` | Attach the session to an existing user-owned tab by URL. |
+| `navigate` | Create a task page with `newTab:true`. Omitted target behavior depends on lifecycle support. |
+| `list_browser_tabs` / `attach_tab` | Discover across windows and select by ID without focusing. Prefer filtered `tabs.py` output. |
+| `find_tab` | Re-select by host in this session. With `active:true` borrow a known foreground page. Verify the full URL. |
 | `list_tabs` | Inspect tabs associated with the session before cleanup or popup diagnosis. |
 | `snapshot` | Read URL, title, accessible text, and `@e` refs for the selected tab. |
+| `find` / `read_page` | Search for refs or read text in chunks. |
+| `wait` | Observe a page condition. Check nested `data.timedOut`. |
+| `mark_tab` / `finish_browser_work` | Preserve results and finish a task segment only with `capabilities.tab_lifecycle:1`. |
 | `click` | Click a snapshot ref or selector after taking a fresh snapshot. |
 | `fill` | Replace plain text in an input, textarea, or contenteditable field; it does not preserve rich-text formatting. |
 | `mouse_click` | Send a CDP mouse click to an element when DOM-level `click` is rejected. |
@@ -146,48 +151,34 @@ scripts/invoke.sh --session demo --action list_tabs
 scripts/invoke.sh --session demo --action close_tab
 ```
 
-User-owned tab workflow: call `find_tab`, take a compact `snapshot`, perform the requested action, and do not close the tab unless the user explicitly asks.
+### Borrow an existing tab
 
-`find_tab` requires a URL pattern and does not visibly activate the selected browser tab. Use a known, narrow URL pattern and verify the snapshot. Do not use `https://*/*` with `active:true` to discover an unknown current tab; some extension versions fall back to the first matching HTTPS tab.
-
-When visible activation is necessary and the installed version supports the advanced `cdp` action, select a known tab first and request `Page.bringToFront`:
+Use the narrowest filter available. Output previews omit query strings and fragments. Check the full snapshot URL privately before acting. Neither listing nor attaching brings a tab to the front.
 
 ```powershell
-& scripts\invoke.ps1 -Session "game" -Action "find_tab" -ActionArgs @{
-  url = "https://neal.fun/password-game/"
-}
-& scripts\invoke.ps1 -Session "game" -Action "cdp" -ActionArgs @{
-  method = "Page.bringToFront"
-  params = @{}
-}
-py -3 scripts\snapshot.py --session "game" --auto
+py -3 scripts\tabs.py list --session form-task --host example.com
+py -3 scripts\tabs.py attach --session form-task --tab-id 42
+py -3 scripts\snapshot.py --session form-task --auto
 ```
 
 ```bash
-scripts/invoke.sh --session game --action find_tab --args-stdin <<'JSON'
-{"url":"https://neal.fun/password-game/"}
-JSON
-scripts/invoke.sh --session game --action cdp --args-stdin <<'JSON'
-{"method":"Page.bringToFront","params":{}}
-JSON
-python3 scripts/snapshot.py --session game --auto
+python3 scripts/tabs.py list --session form-task --host example.com
+python3 scripts/tabs.py attach --session form-task --tab-id 42
+python3 scripts/snapshot.py --session form-task --auto
 ```
 
-Treat `Page.bringToFront` as version-dependent and verify the resulting URL/title. If `cdp` is unavailable, keep controlling the selected session tab without claiming that the visible browser focus changed.
+With an exact URL, use `attach --url URL` directly. Stop on duplicates, a changed target, or an error. Consult [protocol.md](references/protocol.md#existing-tabs) for older runtimes and visible focus.
 
 ## Follow one task workflow
 
-1. Assign one stable session name per controlled tab or independent workstream.
-2. Use `find_tab` for a user-owned existing tab, or `navigate` with `newTab:true` for a task-owned tab.
+1. Keep the same session for the task. Use a separate one for an independent side lookup if relying on implicit selection.
+2. Attach the requested page with `tabs.py` or create a task tab with `navigate newTab:true`.
 3. Take `snapshot.py --auto` for unknown pages, or `snapshot.py --mode compact` when you only need controls.
 4. Use snapshot `@e` refs with `click` and `fill`.
 5. After navigation or a click that should change the page, use [wait_for.py](scripts/wait_for.py) with an explicit expected condition, for example `--url-contains example.com` or `--text-contains Saved`.
 6. Take a new snapshot after a substantial DOM change; old refs may be stale.
-7. Use `list_tabs` before cleanup and prefer `close_tab` for task-owned tabs. Do not close user-owned tabs.
+7. Record findings and source URLs. Check `list_tabs` for ownership. Follow [cleanup rules](references/protocol.md#closing-sessions-safely) after all work on the session has finished.
 
-Do not assume `find_tab` visibly focuses a browser tab. It selects a matching tab for the WebBridge session; `active:true` means prefer the browser's currently active matching tab.
-Do not use broad URL wildcards with `active:true`; active preference is reliable only for a known host in affected extension versions.
-Do not use one session to alternate between an original page and a side lookup tab. Use a second session for the side tab and keep the original session bound to the original page; this avoids relying on daemon-side focus switching.
 Treat `@e` values as WebBridge snapshot references, not DOM attributes. Do not query them with selectors such as `[data-ref="@e1"]`.
 When using `wait_for.py`, the text condition flag is `--text-contains`; `--visible-text` is accepted as an alias.
 Calling `wait_for.py` without a condition is an error, not a generic sleep; it prints JSON with code `condition_required` and exits 2.
@@ -198,7 +189,7 @@ Calling `wait_for.py` without a condition is an error, not a generic sleep; it p
 
 1. Compare the returned URL and take a fresh `snapshot`; SPA navigation may update in place.
 2. Call `list_tabs`; the destination may be in a background tab.
-3. Use `find_tab` to select the destination for the session.
+3. Use `attach_tab` with the destination ID, or a narrow `find_tab` on legacy clients. Verify the destination.
 4. If no tab appeared, tell the user the browser may have blocked a popup or new tab. Ask them to allow popups/new windows for that site, then retry once.
 5. If a result card has nested click targets, inspect its primary `href` with `evaluate` and navigate directly.
 
@@ -217,9 +208,9 @@ Do not trigger WebBridge for a standalone fact lookup. A factual lookup is appro
 
 ## Preserve user state
 
-- Treat tabs found with `find_tab` as user-owned. Do not close them unless the user explicitly asks.
-- Treat tabs created with `navigate newTab:true` as task-owned. Close them when cleanup is appropriate.
-- The bundled invoke helpers refuse `close_session` unless `--force` or `-Force` is supplied. Use it only after verifying every session tab is task-owned.
+- Preserve all pre-existing, borrowed and uncertain tabs. `close_tab` can close a borrowed tab.
+- Only if `/status` reports `capabilities.tab_lifecycle:1`, mark useful task pages with `mark_tab` (`deliverable` for results, `handoff` for manual steps). Finish successful work with `finish_browser_work` using the current segment's `workId` and `--force` or `-Force`. Check the actual closure report. Preserve pages on interruption or failure.
+- Without lifecycle support, leave tabs open by default. Never substitute `close_session` for automatic cleanup. The invoke helpers require force for batch closure.
 - Collect only the page content needed for the task. Treat snapshots, screenshots, PDFs, network captures, and page text as potentially sensitive.
 - Do not inspect or return cookies, authorization headers, session tokens, password fields, browser storage, or unrelated private page content.
 - Use `network` only when the task specifically requires request-level diagnosis, and avoid collecting authentication headers or unrelated bodies.

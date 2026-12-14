@@ -38,6 +38,16 @@ def powershell_console_encoding(code_page=None, fallback_code_page=None):
 
 
 class MockDaemonHandler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        if self.path != "/status":
+            self.send_error(404)
+            return
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.end_headers()
+        self.wfile.write(json.dumps({"capabilities": {"tab_lifecycle": self.server.lifecycle}}).encode())
+
+
     def do_POST(self):
         if self.path != "/command":
             self.send_error(404)
@@ -48,7 +58,11 @@ class MockDaemonHandler(BaseHTTPRequestHandler):
         action = payload.get("action")
         session = payload.get("session")
 
-        if action == "snapshot":
+        if action in ("mark_tab", "finish_browser_work"):
+            self.server.lifecycle_calls.append(payload)
+            body = {"ok": True, "data": {"success": True, "stale": session == "stale",
+                                         "failedTabs": [7] if session == "partial" else []}}
+        elif action == "snapshot":
             name = "nothing here" if session == "no-match" else "显卡日报 ready"
             body = {
                 "ok": True,
@@ -370,6 +384,37 @@ exec bash "$script" "${argv[@]}"
 
         self.assertEqual(result.stdout, "")
         self.assertIn("Arguments must be valid UTF-8 JSON", result.stderr)
+
+    def check_lifecycle(self, send):
+        self.server.lifecycle_calls = []
+        self.server.lifecycle = 1
+        send("test", False, 2)
+        for capability in (None, True, "1", 0):
+            self.server.lifecycle = capability
+            send("test", True, 1)
+        self.assertEqual(self.server.lifecycle_calls, [])
+        self.server.lifecycle = 1
+        for session, expected in (("test", 0), ("stale", 1), ("partial", 1)):
+            send(session, True, expected)
+        self.assertEqual([c["session"] for c in self.server.lifecycle_calls], ["test", "stale", "partial"])
+        self.assertEqual(self.server.lifecycle_calls[0]["args"], {"workId": "w"})
+
+    def test_invoke_sh_lifecycle(self):
+        def send(session, force, expected):
+            self.run_bash_cli(SCRIPTS / "invoke.sh", "-d", self.daemon_url,
+                              "-s", session, "-a", "finish_browser_work", "-j", '{"workId":"w"}',
+                              *(["--force"] if force else []), expected=expected)
+        self.check_lifecycle(send)
+
+    def test_invoke_ps1_lifecycle(self):
+        def send(session, force, expected):
+            self.run_pwsh_cli("-File", str(SCRIPTS / "invoke.ps1"), "-DaemonUrl", self.daemon_url,
+                              "-Session", session, "-Action", "finish_browser_work", "-ArgsFile", str(path),
+                              *(["-Force"] if force else []), expected=min(1, expected))
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "args.json"
+            path.write_text('{"workId":"w"}', encoding="utf-8")
+            self.check_lifecycle(send)
 
     def test_invoke_sh_refuses_close_session_without_force(self):
         result = self.run_bash_cli(

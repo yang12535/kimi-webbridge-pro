@@ -6,7 +6,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from webbridge_client import configure_utf8_output, post_command
+from webbridge_client import UnsupportedAction, configure_utf8_output, post_command
 
 
 def positive_int(value):
@@ -37,9 +37,9 @@ def parse_args():
     strategy = parser.add_mutually_exclusive_group()
     strategy.add_argument(
         "--mode",
-        choices=("auto", "compact", "file", "full"),
+        choices=("auto", "compact", "file", "full", "aria", "text"),
         default="compact",
-        help="auto strategy, compact summary, file path, or full JSON output",
+        help="auto strategy, compact summary, file path, full JSON, ARIA chunk, or document text",
     )
     strategy.add_argument(
         "--auto",
@@ -82,7 +82,24 @@ def parse_args():
         type=nonnegative_int,
         help="Legacy raw-snapshot threshold; also force file mode at this byte count.",
     )
+    parser.add_argument("--ref", help="Narrow snapshot to a ref from find or snapshot")
+    parser.add_argument("--max-chars", type=positive_int, help="Chunk size for aria or text (default 4000)")
+    parser.add_argument("--cursor", help="next_cursor from a truncated ARIA snapshot")
+    parser.add_argument("--start", type=nonnegative_int, help="nextStart from read_page")
+    parser.add_argument("--frame", help="Frame handle from snapshot.frames for read_page")
     args = parser.parse_args()
+    if args.ref is not None and not args.ref.strip():
+        parser.error("--ref must not be blank")
+    if args.max_chars is not None and (args.mode not in {"aria", "text"} or args.max_chars > 60000):
+        parser.error("--max-chars requires aria or text mode and must be in 1..60000")
+    if args.cursor is not None and (args.mode != "aria" or args.ref or not args.cursor):
+        parser.error("--cursor requires aria mode, a nonempty cursor and no --ref")
+    if args.mode == "text" and args.ref:
+        parser.error("--ref requires a snapshot mode")
+    if (args.start is not None or args.frame is not None) and args.mode != "text":
+        parser.error("--start/--frame requires --mode text")
+    if args.frame is not None and not args.frame.strip():
+        parser.error("--frame must not be blank")
     if args.output and args.mode not in {"auto", "file"}:
         parser.error("--output/--path/--file requires --mode file or --auto")
     if args.metadata and args.mode != "file":
@@ -91,16 +108,42 @@ def parse_args():
 
 
 def request_snapshot(args):
+    action = "read_page" if args.mode == "text" else "snapshot"
+    payload = {}
+    if args.mode in {"aria", "text"}:
+        payload["max_chars"] = args.max_chars or 4000
+    if args.mode == "aria":
+        payload["format"] = "aria"
+    for key in ("ref", "cursor", "start", "frame"):
+        value = getattr(args, key)
+        if value is not None:
+            payload[key] = value
     try:
-        return post_command(
-            action="snapshot",
-            args={},
+        response = post_command(
+            action=action,
+            args=payload,
             session=args.session,
             daemon_url=args.daemon_url,
             timeout=args.timeout,
         )
+    except UnsupportedAction as error:
+        raise SystemExit(f"{action} unavailable. Use --mode file for the main page.") from error
     except RuntimeError as error:
         raise SystemExit(str(error)) from error
+    data = response.get("data")
+    if response.get("ok") is not True or not isinstance(data, dict) or data.get("success") is False:
+        raise SystemExit(f"Invalid {action} response.")
+    if args.mode == "aria":
+        if not isinstance(data.get("tree_text"), str):
+            raise SystemExit("ARIA unavailable. Use --mode auto or --mode file.")
+        if args.cursor and data.get("continued") is not True:
+            raise SystemExit("Cursor was ignored. Restart the snapshot.")
+    if args.mode == "text":
+        if args.frame and data.get("frame") != args.frame:
+            raise SystemExit("Requested frame was not confirmed. Discarding the reply.")
+        if not isinstance(data.get("text"), str) or type(data.get("complete")) is not bool:
+            raise SystemExit("Invalid read_page response. Use --mode file for the main page.")
+    return response
 
 
 def compact_snapshot(response, max_elements, max_name_length):
@@ -142,13 +185,21 @@ def compact_snapshot(response, max_elements, max_name_length):
         if children is not None:
             stack.append(iter(children if isinstance(children, list) else [children]))
     truncated = len(elements) > max_elements
-    return {
+    result = {
         "ok": response.get("ok"),
         "url": data.get("url"),
         "title": data.get("title"),
         "elements": elements[:max_elements],
         "truncated": truncated,
     }
+    if "workId" in data:
+        result["workId"] = data["workId"]
+    if isinstance(data.get("frames"), list):
+        result["frames"] = [
+            {key: frame[key] for key in ("frame", "size", "chars", "interactive") if key in frame}
+            for frame in data["frames"] if isinstance(frame, dict)
+        ]
+    return result
 
 
 def write_snapshot(response, output):
@@ -256,7 +307,7 @@ def main():
                 ),
                 file=sys.stderr,
             )
-    elif args.mode == "full":
+    elif args.mode in {"full", "aria", "text"}:
         print(json.dumps(response, ensure_ascii=False, indent=2))
     else:
         result = compact_snapshot(

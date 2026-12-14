@@ -4,6 +4,8 @@ Send a typed JSON command to Kimi WebBridge.
 
 .DESCRIPTION
 Core argument schemas: navigate(url, newTab, group_title), find_tab(url, active),
+list_browser_tabs(), attach_tab(tabId), find(query), read_page(max_chars, start, frame),
+wait(text, text_gone, selector, frame), mark_tab(keep), finish_browser_work(workId, -Force),
 click(selector), fill(selector, value), evaluate(code), and upload(selector, files).
 Read references/protocol.md for the full version-dependent action contract.
 
@@ -83,6 +85,17 @@ if ($null -eq $ActionArgs -or
     throw "Action arguments must be a JSON-like object (for example, a hashtable or PSCustomObject)."
 }
 
+$lifecycle = $Action -in @("mark_tab", "finish_browser_work")
+if ($lifecycle -and [string]::IsNullOrWhiteSpace($Session)) {
+    throw "Lifecycle actions require -Session."
+}
+if ($Action -eq "finish_browser_work") {
+    if (-not $Force) { throw "Refusing finish_browser_work without -Force." }
+    if ($ActionArgs.workId -isnot [string] -or [string]::IsNullOrWhiteSpace($ActionArgs.workId)) {
+        throw "finish_browser_work requires a nonempty workId."
+    }
+}
+
 # Keep the daemon envelope consistent across every action.
 $body = [ordered]@{
     action = $Action
@@ -142,6 +155,14 @@ function Get-WebBridgeErrorMessage {
     return "$Fallback $($ErrorRecord.Exception.Message)"
 }
 
+if ($lifecycle) {
+    $status = Invoke-RestMethod -Uri "$DaemonUrl/status" -TimeoutSec $TimeoutSec -ErrorAction Stop
+    $cap = $status.capabilities.tab_lifecycle
+    if (($cap -isnot [int] -and $cap -isnot [long]) -or $cap -ne 1) {
+        throw "Lifecycle unavailable (requires capabilities.tab_lifecycle=1). Leave tabs open."
+    }
+}
+
 $binaryAction = $Action -in @("screenshot", "save_as_pdf", "cdp")
 $hint = "Response omitted to protect model context. Use screenshot.py for captures or -OutputPath for JSON. Transfer files with artifact.py receive and send-base64."
 try {
@@ -176,4 +197,9 @@ elseif ($binaryAction -and ($result.Length -gt 4096 -or $response.data.data -is 
 }
 else {
     $result
+}
+
+if ($lifecycle -and ($response.ok -ne $true -or $response.data.success -ne $true -or
+    $response.data.stale -or $response.data.failedTabs.Count -gt 0)) {
+    throw "Lifecycle action failed, stale or incomplete. Inspect the reply before retrying."
 }

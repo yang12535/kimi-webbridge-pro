@@ -28,14 +28,21 @@ Options:
   -d, --daemon-url URL     Daemon URL (default: http://127.0.0.1:10086)
   -t, --timeout SECONDS    Request timeout (default: 30; navigate: 45)
       --dry-run            Print the request body without sending it
-      --force              Allow destructive helper actions such as close_session
+      --force              Allow close_session or finish_browser_work
   -h, --help               Show this help
 
 Use --args-file - or --args-stdin for non-ASCII text or complex JSON without a temporary file.
 
 Core action arguments:
   navigate   url, newTab, optional group_title
+  list_browser_tabs  no arguments (prefer tabs.py for scoped output)
+  attach_tab  tabId
   find_tab  url, optional active
+  find      query
+  read_page optional max_chars, start, frame
+  wait      text, text_gone, selector or frame; optional timeout_ms
+  mark_tab  keep, optional tabId
+  finish_browser_work  workId, optional keep_group (requires --force)
   click     selector
   fill      selector, value
   evaluate  code
@@ -112,6 +119,15 @@ done
 if [[ "$timeout_set" == false && "$action" == "navigate" ]]; then
   timeout=45
 fi
+lifecycle=false
+if [[ "$action" == mark_tab || "$action" == finish_browser_work ]]; then
+  lifecycle=true
+  [[ -n "$session" ]] || { echo "Lifecycle actions require --session." >&2; exit 2; }
+  if [[ "$action" == finish_browser_work && "$force" != true ]]; then
+    echo "Refusing finish_browser_work without --force." >&2
+    exit 2
+  fi
+fi
 if [[ "$action" == "close_session" && "$force" != true ]]; then
   echo "Refusing close_session without --force; verify every tab is task-owned." >&2
   exit 2
@@ -182,9 +198,13 @@ except (UnicodeError, ValueError) as error:
 if not isinstance(value, dict):
     print("Arguments JSON must be an object.", file=sys.stderr)
     raise SystemExit(2)
+if sys.argv[1] == "finish_browser_work":
+    work = value.get("workId")
+    if not isinstance(work, str) or not work.strip():
+        raise SystemExit("finish_browser_work requires a nonempty workId.")
 encoded = json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
 sys.stdout.buffer.write(encoded)
-' < "$raw_args_file" > "$normalized_args_file"; then
+' "$action" < "$raw_args_file" > "$normalized_args_file"; then
   exit 2
 fi
 
@@ -202,6 +222,17 @@ if [[ "$dry_run" == true ]]; then
   cat "$request_file"
   printf '\n'
   exit 0
+fi
+
+if [[ "$lifecycle" == true ]]; then
+  curl --fail --silent --show-error --globoff --max-time "$timeout" --url "$daemon_url/status" |
+    "${json_python[@]}" -c '
+import json, sys
+status = json.load(sys.stdin)
+cap = (status.get("capabilities") or {}).get("tab_lifecycle")
+if type(cap) is not int or cap != 1:
+    raise SystemExit("Lifecycle unavailable (requires capabilities.tab_lifecycle=1). Leave tabs open.")
+'
 fi
 
 curl_args=(
@@ -276,4 +307,15 @@ if ((http_code < 200 || http_code >= 300)); then
     echo "WebBridge returned HTTP ${http_code}; see the response above." >&2
   fi
   exit 22
+fi
+
+if [[ "$lifecycle" == true ]]; then
+  "${json_python[@]}" -c '
+import json, sys
+reply = json.load(sys.stdin)
+data = reply.get("data") or {}
+if (reply.get("ok") is not True or data.get("success") is not True
+        or data.get("failedTabs") or data.get("stale")):
+    raise SystemExit("Lifecycle action failed, stale or incomplete. Inspect the reply before retrying.")
+' < "${output_path:-$response_file}"
 fi

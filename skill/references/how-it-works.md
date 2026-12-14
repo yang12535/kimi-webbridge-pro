@@ -59,14 +59,15 @@ WebBridge 的 `session` 是 agent 侧的任务标识，用来关联一组标签�
 
 标签页分成两类：
 
-- 用户所有：任务开始前已经存在，通过 `find_tab` 找到
+- 用户所有：任务开始前已经存在，通过 `list_browser_tabs` 和 `attach_tab` 借用，或在旧版中通过 `find_tab` 找到
 - 任务所有：agent 使用 `navigate` 和 `newTab:true` 创建
 
 这一区分直接决定清理策略。关闭任务创建的标签页通常是合理的；关闭用户原本打开的
 页面可能丢失输入内容、阅读位置或其他临时状态。
 
-`close_session` 会批量关闭 session 关联的标签页，所以只有确认其中全部是任务所有
-时才适合使用。
+新版用 `borrowed` 标记借用页。只有 `/status` 声明 `capabilities.tab_lifecycle:1` 时，
+才能用 `mark_tab` 保留交付页或待操作页，并用当前 `workId` 完成清理。
+旧版默认保留页面。不要用 `close_session` 模拟自动清理，也不要对借用页直接调用 `close_tab`。
 
 ## Snapshot 为什么优先于 CSS
 
